@@ -72,7 +72,7 @@ Drop your files, click **Merge**, and inspect or modify the combined document li
 ```bash
 # 1. Clone the repository
 git clone https://github.com/haitemLaou/file-join.git
-cd FileJoin
+cd file-join
 
 # 2. Install dependencies
 npm install
