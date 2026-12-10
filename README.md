@@ -1,12 +1,14 @@
-﻿<div align="center">
+<div align="center">
 
-# 📄 FileConcat — File Concatenation & PDF Studio
+# 📄 FileJoin — File Concatenation & PDF Studio
 
-**A modern, Adobe Acrobat-inspired web workspace to merge files, reorganize pages, and edit PDF text directly in the browser before downloading.**
+**A modern, Adobe Acrobat-inspired browser workspace to merge PDFs, spreadsheets, and text files, reorganize pages, and edit PDF text live before downloading.**
 
-[![Live Demo](https://img.shields.io/badge/Live-Demo-E53935?style=for-the-badge&logo=vercel&logoColor=white)](https://your-demo-link.com)
+[![Live Demo](https://img.shields.io/badge/Live-Demo-E53935?style=for-the-badge&logo=vercel&logoColor=white)](https://filejoin.vercel.app)
+[![HTML5](https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white)](#tech-stack)
+[![CSS3](https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white)](#tech-stack)
+[![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)](#tech-stack)
 [![License: MIT](https://img.shields.io/badge/License-MIT-1E293B?style=for-the-badge)](LICENSE)
-[![Built With React](https://img.shields.io/badge/Frontend-React%20%2F%20Next.js-0EA5E9?style=for-the-badge&logo=react&logoColor=white)](#tech-stack)
 
 </div>
 
@@ -14,9 +16,9 @@
 
 ## ✨ Overview
 
-Most online file-merging tools blindly combine uploads and force an immediate download—leaving you stuck if pages are out of order or contain typos. **FileConcat** introduces a **merge-first, edit-before-export** workflow wrapped in a clean, studio-grade interface inspired by Adobe Acrobat Web.
+Most online file-merging tools blindly combine uploads and force an immediate download—leaving you stuck if pages are out of order or contain typos. **FileJoin** introduces a **merge-first, edit-before-export** workflow inside a clean, studio-grade interface inspired by Adobe Acrobat Web.
 
-Drop your files, click **Merge**, and inspect or modify the combined document live in your browser before exporting the final file.
+Drop your files, click **Merge**, and inspect, reorganize, or edit the combined document directly in your browser before exporting the final file—with **100% client-side processing** so your files never leave your device.
 
 ---
 
@@ -24,58 +26,66 @@ Drop your files, click **Merge**, and inspect or modify the combined document li
 
 ### 1. Studio Workspace & Live Preview
 - **Adobe-Inspired Interface:** Clean action toolbar, contextual editing controls, neutral canvas workspace, and responsive page thumbnails.
-- **No Forced Downloads:** Clicking **Merge** compiles your files in memory and opens an interactive preview workspace immediately.
-- **Undo / Redo Support:** Safely revert or reapply page reorganizations and text edits at any time.
+- **No Forced Downloads:** Clicking **Merge** combines your files in memory and opens an interactive preview workspace immediately.
+- **Multi-Format Concatenation:** Dedicated client-side engines for **PDF documents**, **spreadsheets**, and **plain text files**.
 
 ### 2. Full Page Organization
 - **Drag-and-Drop Reordering:** Grab any page card and drop it into a new position with real-time page renumbering.
 - **One-Click Reverse Order:** Instantly flip the entire sequence of pages.
 - **Remove Pages:** Delete unwanted pages cleanly with a single click.
 - **Precision Page Insertion (`+`):**
-  - Inline **`+`** buttons sit before the first page, **between every two adjacent pages**, and after the last page so you can insert a blank page or upload a new file at any exact index.
-  - A primary **Add** button appends pages to the end by default, after which they can be dragged anywhere in the document.
+  - Inline **`+`** buttons sit before the first page, **between every two adjacent pages**, and after the last page so you can insert a blank page or upload a new file at any exact position.
+  - A primary **Add** button appends new pages to the end by default, after which they can be dragged anywhere in the document.
 
 ### 3. In-Browser PDF Text Editor
-- **Write New Text:** Click anywhere on a PDF page to add draggable, resizable text boxes with customizable font, size, color, and styling.
-- **Modify & Delete Existing Text:** Select and erase or edit individual **letters, words, or full lines** directly on the PDF canvas.
-- **Permanent Export:** All page orders, insertions, deletions, and PDF text modifications are compiled cleanly into the final downloaded document.
+- **Write New Text:** Click anywhere on a PDF page to add draggable text with customizable styling.
+- **Edit & Delete Existing Text:** Select and erase or modify individual **letters, words, or full lines** directly on the PDF canvas.
+- **Permanent Export:** All page orders, insertions, deletions, and PDF text modifications are compiled cleanly into the final downloaded file.
 
 ---
 
 ## 📸 Screenshots
 
-> *Tip: Record a short GIF or drop 2 screenshots inside a `/public/screenshots` folder and link them here.*
-
-| Upload & Merge View | Page Organizer & PDF Editor |
+| Upload & Merge View | Page Organizer |
 | :---: | :---: |
-| ![Upload View](screenshots/image1.png) | ![Workspace View](screenshots/image3.png) |
-| ![Upload View](screenshots/image2.png) | ![Workspace View](screenshots/image4.png) |
+| ![Upload View](screenshots/image1.png) | ![Page Organizer](screenshots/image2.png) |
+
+| Interactive Workspace | PDF Text Editor |
+| :---: | :---: |
+| ![Workspace View](screenshots/image3.png) | ![PDF Editor View](screenshots/image4.png) |
 
 ---
 
 ## 🛠️ Tech Stack
 
-- **Frontend:** React / Next.js, TypeScript, Tailwind CSS
-- **Icons & UI:** Lucide Icons, Drag-and-Drop Kit
-- **PDF Processing & Rendering:** `pdf-lib`, `pdfjs-dist` *(adjust to match your `package.json`)*
+- **Core:** Vanilla HTML5, CSS3, Modular JavaScript (ES6+)
+- **Architecture:** Zero-build, 100% client-side processing directly in the browser
+- **Document Engines:** Custom modules for PDF merging, PDF text-layer editing, spreadsheet concatenation, and text merging
 
 ---
 
-## 💻 Getting Started
+## 📂 Project Structure
 
-### Prerequisites
-- Node.js `v18+`
-- npm, pnpm, or yarn
-
-### Installation
-
-```bash
-# 1. Clone the repository
-git clone https://github.com/haitemLaou/file-join.git
-cd file-join
-
-# 2. Install dependencies
-npm install
-
-# 3. Start the development server
-npm run dev
+```text
+FileJoin/
+├── index.html                 # Main application entry point
+├── style.css                  # Adobe-inspired studio styling & layout
+├── favicon.svg                # Website tab icon
+├── screenshots/               # App preview images
+│   ├── image1.png
+│   ├── image2.png
+│   ├── image3.png
+│   └── image4.png
+└── js/
+    ├── workspace-state.js     # Centralized document & page state management
+    ├── workspace-ui.js        # Interactive workspace, drag-and-drop, and toolbar UI
+    ├── pdf-merger.js          # PDF page extraction & compilation
+    ├── pdf-text-engine.js     # PDF text layer inspection & editing engine
+    ├── pdf-editor-overlay.js  # In-browser text writing & deletion overlay
+    ├── spreadsheet-merger.js  # Spreadsheet concatenation logic
+    ├── text-merger.js         # Plain text file concatenation logic
+    ├── file-ordering.js       # Page ordering & sequence controls
+    ├── output-generator.js    # Final file compilation & export
+    ├── filename-generator.js  # Smart output filename generation
+    ├── icons.js               # SVG UI icons
+    └── utils.js               # Shared helpers
