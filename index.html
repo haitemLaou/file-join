@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Fusion Studio – Document Concatenation &amp; PDF Editor</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- Global Studio Top Action Bar -->
+  <header class="topbar" id="topbar">
+    <div class="topbar-left">
+      <div class="brand" id="brand-home" title="Fusion Studio">
+        <div class="brand-mark" id="brand-icon"></div>
+        <div class="brand-text">
+          <span class="brand-name">Fusion</span>
+          <span class="brand-badge">Studio</span>
+        </div>
+      </div>
+
+      <!-- Workspace-only left controls -->
+      <div class="ws-only hide" id="ws-left-controls">
+        <span class="topbar-sep"></span>
+        <button class="btn-ghost btn-sm" id="ws-back" title="Return to source files">
+          <span class="ico-slot" data-icon="arrow-left"></span>
+          <span>Files</span>
+        </button>
+        <div class="doc-name-wrap" title="Click to rename output file">
+          <span class="ico-slot muted" data-icon="file-text"></span>
+          <input type="text" class="doc-name-input" id="ws-fn" aria-label="Output filename" spellcheck="false">
+        </div>
+      </div>
+    </div>
+
+    <!-- Workspace-only center controls -->
+    <div class="topbar-center ws-only hide" id="ws-center-controls">
+      <div class="segmented" id="ws-view-switch" role="tablist" aria-label="Workspace view mode">
+        <button class="seg-btn active" id="ws-view-grid" data-view="grid" role="tab" aria-selected="true" title="Organize pages in grid">
+          <span class="ico-slot" data-icon="layout-grid"></span>
+          <span>Grid View</span>
+        </button>
+        <button class="seg-btn" id="ws-view-doc" data-view="document" role="tab" aria-selected="false" title="Read and edit document">
+          <span class="ico-slot" data-icon="book-open"></span>
+          <span>Document View</span>
+        </button>
+      </div>
+
+      <span class="topbar-sep"></span>
+
+      <div class="btn-group" aria-label="History controls">
+        <button class="btn-icon" id="ws-undo" title="Undo (Ctrl+Z)" disabled>
+          <span class="ico-slot" data-icon="undo-2"></span>
+        </button>
+        <button class="btn-icon" id="ws-redo" title="Redo (Ctrl+Y)" disabled>
+          <span class="ico-slot" data-icon="redo-2"></span>
+        </button>
+      </div>
+
+      <span class="topbar-sep" id="ws-zoom-sep"></span>
+
+      <div class="zoom-bar" id="ws-zoom-bar">
+        <button class="btn-icon" id="ws-zoom-out" title="Zoom out (-)">
+          <span class="ico-slot" data-icon="zoom-out"></span>
+        </button>
+        <button class="zoom-readout" id="ws-zoom-reset" title="Reset zoom">100%</button>
+        <button class="btn-icon" id="ws-zoom-in" title="Zoom in (+)">
+          <span class="ico-slot" data-icon="zoom-in"></span>
+        </button>
+        <button class="btn-ghost btn-xs" id="ws-zoom-fit" title="Fit width">Fit</button>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <!-- Staging mode badge -->
+      <div class="stage-status" id="stage-status">
+        <span class="status-pill"><span class="dot-live"></span> 100% Client-Side</span>
+      </div>
+
+      <!-- Workspace Download / Export CTA -->
+      <div class="ws-only hide" id="ws-right-controls">
+        <button class="btn-primary" id="ws-download">
+          <span class="ico-slot" data-icon="download"></span>
+          <span>Download / Export</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Secondary Action Subbar (Workspace Mode) -->
+  <div class="subbar hide" id="ws-subbar">
+    <div class="subbar-inner" id="ws-subbar-pdf">
+      <div class="subbar-left">
+        <button class="btn-outline btn-sm" id="ws-add" title="Append blank page or import file to end of document">
+          <span class="ico-slot" data-icon="plus"></span>
+          <span>Add</span>
+          <span class="ico-slot caret" data-icon="chevron-down"></span>
+        </button>
+        <button class="btn-outline btn-sm" id="ws-reverse" title="Reverse entire page order">
+          <span class="ico-slot" data-icon="arrow-up-down"></span>
+          <span>Reverse Order</span>
+        </button>
+        <span class="subbar-sep"></span>
+        <button class="btn-tool" id="ws-edit-toggle" aria-pressed="false" title="Edit existing PDF text or add new text boxes">
+          <span class="ico-slot" data-icon="pen-line"></span>
+          <span>Edit Text</span>
+        </button>
+      </div>
+      <div class="subbar-right">
+        <div class="page-nav hide" id="ws-page-nav">
+          <button class="btn-icon btn-xs" id="ws-prev-page" title="Previous page">
+            <span class="ico-slot" data-icon="chevron-up"></span>
+          </button>
+          <span class="page-counter" id="ws-page-counter">Page 1 of 1</span>
+          <button class="btn-icon btn-xs" id="ws-next-page" title="Next page">
+            <span class="ico-slot" data-icon="chevron-down"></span>
+          </button>
+        </div>
+        <span class="doc-meta-pill" id="ws-doc-meta">0 pages</span>
+      </div>
+    </div>
+
+    <!-- Contextual Formatting Bar for PDF Text Editor -->
+    <div class="text-toolbar hide" id="text-toolbar">
+      <div class="tt-group">
+        <div class="segmented segmented-sm" id="tt-mode-group" role="group" aria-label="Text tool mode">
+          <button class="seg-btn active" id="tt-mode-select" data-tt-mode="select" title="Click existing PDF text to edit or delete">
+            <span class="ico-slot" data-icon="text-cursor-input"></span>
+            <span>Edit PDF Text</span>
+          </button>
+          <button class="seg-btn" id="tt-mode-add" data-tt-mode="add" title="Click anywhere on a page to place a new text box">
+            <span class="ico-slot" data-icon="square-plus"></span>
+            <span>Add Text</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="tt-group" id="tt-granularity-group" title="Selection granularity for existing PDF text">
+        <span class="tt-label">Target</span>
+        <div class="segmented segmented-xs" id="tt-granularity">
+          <button class="seg-btn active" data-gran="line" title="Select and edit whole lines">Line</button>
+          <button class="seg-btn" data-gran="word" title="Select, edit, or delete individual words">Word</button>
+          <button class="seg-btn" data-gran="char" title="Select, edit, or delete individual letters">Letter</button>
+        </div>
+      </div>
+
+      <span class="subbar-sep"></span>
+
+      <div class="tt-group tt-styles">
+        <select class="tt-select" id="tt-font" aria-label="Font family" title="Font family">
+          <option value="Helvetica">Helvetica</option>
+          <option value="Times">Times Roman</option>
+          <option value="Courier">Courier</option>
+        </select>
+
+        <div class="tt-size-wrap" title="Font size (pt)">
+          <input type="number" class="tt-size" id="tt-size" min="6" max="96" step="1" value="14" aria-label="Font size">
+          <span class="tt-unit">pt</span>
+        </div>
+
+        <button class="btn-icon btn-sm tt-toggle" id="tt-bold" aria-pressed="false" title="Bold">
+          <span class="ico-slot" data-icon="bold"></span>
+        </button>
+        <button class="btn-icon btn-sm tt-toggle" id="tt-italic" aria-pressed="false" title="Italic">
+          <span class="ico-slot" data-icon="italic"></span>
+        </button>
+
+        <label class="color-swatch" title="Text color">
+          <span class="swatch-letter">A</span>
+          <input type="color" id="tt-color" value="#111827" aria-label="Text color">
+          <span class="swatch-bar" id="tt-color-bar" style="background:#111827"></span>
+        </label>
+
+        <label class="color-swatch hide" id="tt-bg-wrap" title="Background mask color (auto-matched)">
+          <span class="ico-slot" data-icon="eraser"></span>
+          <input type="color" id="tt-bg" value="#ffffff" aria-label="Background mask color">
+          <span class="swatch-bar" id="tt-bg-bar" style="background:#ffffff"></span>
+        </label>
+      </div>
+
+      <span class="subbar-sep"></span>
+
+      <div class="tt-group">
+        <button class="btn-danger-ghost btn-sm" id="tt-delete" disabled title="Delete selected text box or PDF text">
+          <span class="ico-slot" data-icon="trash-2"></span>
+          <span>Delete</span>
+        </button>
+        <button class="btn-primary-soft btn-sm" id="tt-done" title="Finish text editing">
+          <span class="ico-slot" data-icon="check"></span>
+          <span>Done</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Workspace Area -->
+  <div class="app-shell">
+    <!-- 1. Pre-Merge Staging View -->
+    <main class="staging-container" id="staging-view">
+      <div class="staging-hero">
+        <h1>Combine &amp; Edit Documents</h1>
+        <p>Merge PDFs, images, text, spreadsheets &amp; Word files in-browser — then organize pages and edit PDF text before downloading.</p>
+      </div>
+
+      <section class="dropzone-card" id="drop">
+        <div class="drop-icon-wrap" id="drop-icon"></div>
+        <h2>Drag &amp; drop files here</h2>
+        <p class="drop-sub">Arrange order below, then click <strong>Merge</strong> to preview and edit in the Document Studio.</p>
+        <div class="format-chips">
+          <span class="chip chip-pdf">PDF</span>
+          <span class="chip chip-img">JPG · PNG · WEBP</span>
+          <span class="chip chip-txt">TXT · CSV · MD · LOG</span>
+          <span class="chip chip-xls">XLSX · XLS</span>
+          <span class="chip chip-doc">DOCX</span>
+          <span class="chip chip-zip">ANY → ZIP</span>
+        </div>
+        <button class="btn-primary btn-lg" id="pick">
+          <span class="ico-slot" data-icon="folder-plus"></span>
+          <span>Select Files</span>
+        </button>
+        <input type="file" id="inp" multiple class="hide">
+      </section>
+
+      <div id="errs" class="errs-stack"></div>
+
+      <section class="staging-split">
+        <div class="staging-files-col">
+          <div class="section-bar">
+            <div class="section-title">
+              <h3>Queue</h3>
+              <span class="count-badge" id="cnt">0</span>
+            </div>
+            <div class="row">
+              <button class="btn-outline btn-sm" id="rev" disabled>
+                <span class="ico-slot" data-icon="arrow-up-down"></span>
+                <span>Reverse Order</span>
+              </button>
+              <button class="btn-outline btn-sm" id="clr" disabled>
+                <span class="ico-slot" data-icon="trash-2"></span>
+                <span>Clear All</span>
+              </button>
+            </div>
+          </div>
+          <div id="list" class="file-list"></div>
+        </div>
+
+        <aside class="staging-config-col">
+          <div class="panel hide" id="out">
+            <div class="panel-head">
+              <h3>Merge Settings</h3>
+              <span class="sub">Step 2 of 2</span>
+            </div>
+
+            <div class="field">
+              <label for="fmt">Output format</label>
+              <select id="fmt"></select>
+            </div>
+
+            <div class="field">
+              <label for="fn">Output filename</label>
+              <div class="input-action">
+                <input type="text" id="fn">
+                <button class="btn-outline btn-sm" id="rst" title="Reset to suggested name">Reset</button>
+              </div>
+            </div>
+
+            <div id="opts"></div>
+            <div class="note hide" id="fnote"></div>
+
+            <button class="btn-primary btn-merge" id="merge-btn">
+              <span class="ico-slot" data-icon="layers"></span>
+              <span>Merge</span>
+            </button>
+            <div class="merge-hint">Opens interactive Document Studio without auto-downloading.</div>
+          </div>
+        </aside>
+      </section>
+    </main>
+
+    <!-- 2. Post-Merge Document Preview & Edit Workspace -->
+    <section class="workspace-canvas hide" id="workspace-view">
+      <!-- PDF Grid View (Page Organizer) -->
+      <div class="pdf-grid-stage hide" id="pdf-grid-view"></div>
+
+      <!-- PDF Document View (Read & Interactive Text Editor) -->
+      <div class="pdf-doc-stage hide" id="pdf-doc-view"></div>
+
+      <!-- Non-PDF Preview / Edit View (TXT, CSV, XLSX, DOCX, ZIP) -->
+      <div class="nonpdf-stage hide" id="nonpdf-view"></div>
+    </section>
+  </div>
+
+  <!-- Hidden file input for workspace page/file insertion -->
+  <input type="file" id="ws-import-inp" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.md,.csv" class="hide">
+
+  <!-- Insert Popover Menu (+ button menu) -->
+  <div class="popover hide" id="insert-popover" role="menu">
+    <div class="popover-title">Insert at position <span id="ins-pos-label">1</span></div>
+    <button class="popover-item" id="ins-blank-btn" role="menuitem">
+      <span class="ico-slot" data-icon="file-plus"></span>
+      <div>
+        <div class="pop-item-title">Blank Page</div>
+        <div class="pop-item-sub">Insert a clean A4 / matching page</div>
+      </div>
+    </button>
+    <button class="popover-item" id="ins-file-btn" role="menuitem">
+      <span class="ico-slot" data-icon="upload"></span>
+      <div>
+        <div class="pop-item-title">Upload / Import File</div>
+        <div class="pop-item-sub">PDF, PNG, JPG, WEBP, or TXT/MD</div>
+      </div>
+    </button>
+  </div>
+
+  <!-- Busy / Progress Overlay -->
+  <div class="busy-overlay hide" id="busy-overlay" role="status" aria-live="polite">
+    <div class="busy-card">
+      <div class="spinner"></div>
+      <div class="busy-title" id="busy-title">Merging files…</div>
+      <div class="busy-sub" id="busy-sub">Preparing Document Studio</div>
+      <progress id="busy-pb" max="100" value="0"></progress>
+    </div>
+  </div>
+
+  <!-- Toast Notification Stack -->
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <!-- External Libraries -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+  <!-- App Modules -->
+  <script src="js/utils.js"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/file-detection.js"></script>
+  <script src="js/file-ordering.js"></script>
+  <script src="js/filename-generator.js"></script>
+  <script src="js/file-manager.js"></script>
+  <script src="js/text-merger.js"></script>
+  <script src="js/pdf-merger.js"></script>
+  <script src="js/spreadsheet-merger.js"></script>
+  <script src="js/document-merger.js"></script>
+  <script src="js/workspace-state.js"></script>
+  <script src="js/pdf-text-engine.js"></script>
+  <script src="js/pdf-editor-overlay.js"></script>
+  <script src="js/workspace-ui.js"></script>
+  <script src="js/output-generator.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
