@@ -109,7 +109,7 @@ function renderPageAnnotationsLayer(annotLayer, pageModel, zoom) {
         el.style.outline = "1.5px solid var(--blue)";
         const del = makeAnnotDeleteBtn(() => {
           workspace.selectedItem = { kind: "markup", pageId: pageModel.id, id: m.id };
-          deleteSelectedAnnotation();
+          requestDeleteSelectedElement();
         });
         el.appendChild(del);
       }
@@ -135,7 +135,7 @@ function renderPageAnnotationsLayer(annotLayer, pageModel, zoom) {
     if (isSelected("redaction", rd.id)) {
       el.appendChild(makeAnnotDeleteBtn(() => {
         workspace.selectedItem = { kind: "redaction", pageId: pageModel.id, id: rd.id };
-        deleteSelectedAnnotation();
+        requestDeleteSelectedElement();
       }));
     }
     el.addEventListener("click", e => {
@@ -183,7 +183,7 @@ function renderPageAnnotationsLayer(annotLayer, pageModel, zoom) {
         bx.style.width = `${Math.max(12, (Math.max(...xs) - Math.min(...xs) + 8) * zoom)}px`;
         bx.style.height = `${Math.max(12, (Math.max(...ys) - Math.min(...ys) + 8) * zoom)}px`;
         bx.style.pointerEvents = "none";
-        const del = makeAnnotDeleteBtn(() => deleteSelectedAnnotation());
+        const del = makeAnnotDeleteBtn(() => requestDeleteSelectedElement());
         del.style.pointerEvents = "auto";
         bx.appendChild(del);
         annotLayer.appendChild(bx);
@@ -219,7 +219,7 @@ function renderPageAnnotationsLayer(annotLayer, pageModel, zoom) {
       el.style.outline = "2px solid var(--blue)";
       el.appendChild(makeAnnotDeleteBtn(() => {
         workspace.selectedItem = { kind: "link", pageId: pageModel.id, id: lk.id };
-        deleteSelectedAnnotation();
+        requestDeleteSelectedElement();
       }));
     }
 
@@ -267,7 +267,7 @@ function renderPageAnnotationsLayer(annotLayer, pageModel, zoom) {
       attachDragAndResizeHandles(el, ff, pageModel, zoom, "formField", false);
       el.appendChild(makeAnnotDeleteBtn(() => {
         workspace.selectedItem = { kind: "formField", pageId: pageModel.id, id: ff.id };
-        deleteSelectedAnnotation();
+        requestDeleteSelectedElement();
       }));
     }
     el.addEventListener("mousedown", e => {
@@ -345,7 +345,7 @@ function buildMediaAnnotBox(item, kind, pageModel, zoom, allowRotate) {
 
   box.appendChild(makeAnnotDeleteBtn(() => {
     workspace.selectedItem = { kind, pageId: pageModel.id, id: item.id };
-    deleteSelectedAnnotation();
+    requestDeleteSelectedElement();
   }));
 
   box.addEventListener("mousedown", e => {
@@ -377,7 +377,7 @@ function buildStampAnnotBox(st, pageModel, zoom) {
   attachDragAndResizeHandles(box, st, pageModel, zoom, "stamp", false);
   box.appendChild(makeAnnotDeleteBtn(() => {
     workspace.selectedItem = { kind: "stamp", pageId: pageModel.id, id: st.id };
-    deleteSelectedAnnotation();
+    requestDeleteSelectedElement();
   }));
 
   box.addEventListener("mousedown", e => {
@@ -573,7 +573,7 @@ function buildInlineCommentPopover(cm, pageModel, annotLayer, zoom) {
   };
   pop.querySelector("#cm-del").onclick = () => {
     workspace.selectedItem = { kind: "comment", pageId: pageModel.id, id: cm.id };
-    deleteSelectedAnnotation();
+    requestDeleteSelectedElement();
   };
   pop.querySelector("#cm-cls").onclick = () => {
     closeOpenCommentPopover();
@@ -872,10 +872,11 @@ function openLinkTargetModal(pageModel, existingLink = null, newRect = null) {
   $("#lnk-cancel").onclick = closeStudioModal;
   const delBtn = $("#lnk-del");
   if (delBtn) {
-    delBtn.onclick = () => {
-      closeStudioModal();
+    delBtn.onclick = async () => {
       workspace.selectedItem = { kind: "link", pageId: pageModel.id, id: existingLink.id };
-      deleteSelectedAnnotation();
+      if (await requestDeleteSelectedElement()) {
+        closeStudioModal();
+      }
     };
   }
   $("#lnk-save").onclick = () => {

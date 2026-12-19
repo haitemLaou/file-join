@@ -32,7 +32,7 @@ function hideBusy() {
   if (ov) ov.classList.add("hide");
 }
 
-function toast(msg, type = "ok", ms = 2800) {
+function toast(msg, type = "ok", ms = 2800, action = null) {
   const stack = $("#toast-stack");
   if (!stack) return;
   while (stack.children.length >= 2) {
@@ -40,14 +40,37 @@ function toast(msg, type = "ok", ms = 2800) {
   }
   const el = document.createElement("div");
   el.className = `toast ${type}`;
-  el.innerHTML = `<span class="ico-slot">${iconSvg(type === "err" ? "alert-triangle" : "check", 16)}</span><span>${esc(msg)}</span>`;
-  stack.appendChild(el);
-  setTimeout(() => {
+  el.innerHTML = `<span class="ico-slot">${iconSvg(type === "err" ? "alert-triangle" : "check", 16)}</span><span class="toast-msg">${esc(msg)}</span>`;
+
+  let dismissed = false;
+  const dismiss = () => {
+    if (dismissed) return;
+    dismissed = true;
+    clearTimeout(timer);
     el.style.opacity = "0";
     el.style.transform = "translateY(6px)";
     el.style.transition = "opacity 0.2s, transform 0.2s";
     setTimeout(() => el.remove(), 220);
-  }, ms);
+  };
+
+  if (action && typeof action.onClick === "function") {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "toast-action-btn";
+    btn.textContent = action.label || "Undo";
+    let clicked = false;
+    btn.addEventListener("click", e => {
+      e.stopPropagation();
+      if (clicked) return;
+      clicked = true;
+      dismiss();
+      action.onClick();
+    });
+    el.appendChild(btn);
+  }
+
+  stack.appendChild(el);
+  const timer = setTimeout(dismiss, ms);
 }
 
 function rgbToHex(r, g, b) {

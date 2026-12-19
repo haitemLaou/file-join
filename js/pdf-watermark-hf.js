@@ -256,13 +256,22 @@ function openHeaderFooterModal() {
   $("#hf-cancel").onclick = closeStudioModal;
   const remBtn = $("#hf-remove");
   if (remBtn) {
-    remBtn.onclick = () => {
+    remBtn.onclick = async () => {
+      const ok = await showConfirmDialog({
+        title: "Remove header & footer?",
+        message: "Header and footer text will be removed from all pages. You can still restore it with Undo (Ctrl+Z).",
+        confirmText: "Remove",
+        cancelText: "Cancel",
+        variant: "danger",
+        icon: "trash-2"
+      });
+      if (!ok) return;
       pushHistory();
       workspace.documentSettings.headerFooter = null;
       closeStudioModal();
       updateHistoryButtons();
       refreshAllDocOverlays();
-      toast("Removed header & footer");
+      showWorkspaceUndoToast("Header & footer removed");
     };
   }
   $("#hf-apply").onclick = () => {
@@ -406,13 +415,22 @@ function openWatermarkModal() {
   $("#wm-cancel").onclick = closeStudioModal;
   const remBtn = $("#wm-remove");
   if (remBtn) {
-    remBtn.onclick = () => {
+    remBtn.onclick = async () => {
+      const ok = await showConfirmDialog({
+        title: "Remove watermark?",
+        message: "The watermark overlay will be removed from the document. You can still restore it with Undo (Ctrl+Z).",
+        confirmText: "Remove",
+        cancelText: "Cancel",
+        variant: "danger",
+        icon: "trash-2"
+      });
+      if (!ok) return;
       pushHistory();
       workspace.documentSettings.watermark = null;
       closeStudioModal();
       updateHistoryButtons();
       refreshAllDocOverlays();
-      toast("Watermark removed");
+      showWorkspaceUndoToast("Watermark removed");
     };
   }
   $("#wm-apply").onclick = () => {
@@ -686,6 +704,21 @@ function openExtractPagesModal(defaultRange = null) {
     }
     const indices = [...matched].sort((a, b) => a - b).map(n => n - 1);
     const deleteAfter = $("#ext-del-after").checked;
+    if (deleteAfter && indices.length >= workspace.pages.length) {
+      toast("Cannot delete all pages — at least 1 page must remain", "err");
+      return;
+    }
+    if (deleteAfter) {
+      const ok = await showConfirmDialog({
+        title: `Extract and delete ${indices.length} ${indices.length === 1 ? "page" : "pages"}?`,
+        message: `The extracted ${indices.length === 1 ? "page" : "pages"} will be downloaded and removed from the current document. You can still restore them with Undo (Ctrl+Z).`,
+        confirmText: "Extract & Delete",
+        cancelText: "Cancel",
+        variant: "danger",
+        icon: "trash-2"
+      });
+      if (!ok) return;
+    }
     closeStudioModal();
 
     showBusy("Extracting pages…", `Building PDF (${indices.length} page${indices.length === 1 ? "" : "s"})`, 0);
@@ -701,7 +734,11 @@ function openExtractPagesModal(defaultRange = null) {
       }
       hideBusy();
       await triggerDownload(outName, res.blob);
-      toast(`Extracted ${indices.length} page${indices.length === 1 ? "" : "s"} (${fmtSize(res.blob.size)})`);
+      if (deleteAfter) {
+        showWorkspaceUndoToast(`Extracted & deleted ${indices.length} page${indices.length === 1 ? "" : "s"}`);
+      } else {
+        toast(`Extracted ${indices.length} page${indices.length === 1 ? "" : "s"} (${fmtSize(res.blob.size)})`);
+      }
     } catch (err) {
       hideBusy();
       toast(`Extract failed: ${err.message || err}`, "err");
@@ -757,8 +794,7 @@ function openCombineFilesModal() {
   };
   $("#cmb-go-staging").onclick = () => {
     closeStudioModal();
-    if (workspace.history.length > 0 && !confirm("Return to the file queue? Workspace edits will be cleared.")) return;
-    exitWorkspaceToStaging();
+    requestExitWorkspaceToStaging();
   };
 }
 

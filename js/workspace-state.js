@@ -77,6 +77,7 @@ const workspace = {
 
   // Non-PDF merged data & editable content
   nonPdf: null,
+  nonPdfDirty: false,
 
   // Undo / Redo stacks
   history: [],
@@ -161,6 +162,7 @@ function resetWorkspaceState() {
   workspace.detectedFormFieldsCache.clear();
   workspace.outlineCache = null;
   workspace.nonPdf = null;
+  workspace.nonPdfDirty = false;
   workspace.history = [];
   workspace.future = [];
   workspace.activePageId = null;
@@ -189,6 +191,13 @@ function captureSnapshot() {
     nonPdfText: workspace.nonPdf && typeof workspace.nonPdf.textContent === "string"
       ? workspace.nonPdf.textContent
       : null,
+    nonPdfZip: workspace.nonPdf && workspace.nonPdf.format === "zip"
+      ? {
+          blob: workspace.nonPdf.blob,
+          info: workspace.nonPdf.info,
+          zipEntries: deepClone(workspace.nonPdf.zipEntries || [])
+        }
+      : null,
     activePageId: workspace.activePageId,
     documentSettings: deepClone(workspace.documentSettings),
     customBookmarks: deepClone(workspace.customBookmarks)
@@ -199,6 +208,11 @@ function restoreSnapshot(snap) {
   workspace.pages = deepClone(snap.pages).map(ensurePageModel);
   if (workspace.nonPdf && snap.nonPdfText !== null) {
     workspace.nonPdf.textContent = snap.nonPdfText;
+  }
+  if (workspace.nonPdf && snap.nonPdfZip && workspace.nonPdf.format === "zip") {
+    workspace.nonPdf.blob = snap.nonPdfZip.blob;
+    workspace.nonPdf.info = snap.nonPdfZip.info;
+    workspace.nonPdf.zipEntries = deepClone(snap.nonPdfZip.zipEntries || []);
   }
   if (snap.documentSettings) {
     workspace.documentSettings = deepClone(snap.documentSettings);
@@ -213,6 +227,18 @@ function restoreSnapshot(snap) {
   }
   workspace.selectedPageIds = workspace.selectedPageIds.filter(id => workspace.pages.some(p => p.id === id));
   workspace.selectedItem = null;
+}
+
+function isWorkspaceDirty() {
+  if (!workspace.active) return false;
+  if (workspace.history.length > 0) return true;
+  if (workspace.nonPdfDirty) return true;
+  if (workspace.pages.some(pageHasEdits)) return true;
+  const ds = workspace.documentSettings || {};
+  if (ds.headerFooter || ds.watermark || ds.metadata || ds.flattenOnExport) return true;
+  if (Array.isArray(workspace.customBookmarks) && workspace.customBookmarks.length > 0) return true;
+  if (typeof _activeInlineEditor !== "undefined" && _activeInlineEditor) return true;
+  return false;
 }
 
 function pushHistory(coalesceKey = null) {

@@ -869,7 +869,9 @@ function buildRichInlineEditor({
     else if (stAct === "bold") applyAction({ type: "toggleBold" }, true);
     else if (stAct === "italic") applyAction({ type: "toggleItalic" }, true);
     else if (act === "apply") onCommit(runs, bgColor);
-    else if (act === "delete") onCommit([], bgColor);
+    else if (act === "delete") {
+      requestConfirmDeleteInlineText(() => onCommit([], bgColor));
+    }
     else if (act === "cancel") onCancel();
   });
 
@@ -1564,7 +1566,7 @@ function buildTextMiniToolbar(box, pageModel, boxEl, zoom) {
       swPop.classList.toggle("hide");
     } else if (act === "delete") {
       workspace.selectedItem = { kind: "addedBox", pageId: pageModel.id, id: box.id };
-      deleteSelectedTextElement();
+      requestDeleteSelectedElement();
     }
   });
 
@@ -1951,6 +1953,67 @@ function buildInteractiveAddedBox(box, pageModel, editsLayer, zoom) {
   }
 
   return el;
+}
+
+const ELEMENT_DELETE_META = {
+  addedBox:  { title: "Delete selected text?",         msg: "This text box will be removed from the page. You can still restore it with Undo (Ctrl+Z).", toast: "Text deleted" },
+  hit:       { title: "Delete selected text?",         msg: "The selected PDF text will be removed from this page. You can still restore it with Undo (Ctrl+Z).", toast: "Text deleted" },
+  image:     { title: "Delete selected image?",        msg: "This image will be removed from the page. You can still restore it with Undo (Ctrl+Z).", toast: "Image deleted" },
+  signature: { title: "Delete selected signature?",    msg: "This signature will be removed from the page. You can still restore it with Undo (Ctrl+Z).", toast: "Signature deleted" },
+  stamp:     { title: "Delete selected stamp?",        msg: "This stamp will be removed from the page. You can still restore it with Undo (Ctrl+Z).", toast: "Stamp deleted" },
+  redaction: { title: "Delete selected redaction?",    msg: "This redaction box will be removed from the page. You can still restore it with Undo (Ctrl+Z).", toast: "Redaction deleted" },
+  link:      { title: "Delete selected link?",         msg: "This link annotation will be removed from the page. You can still restore it with Undo (Ctrl+Z).", toast: "Link deleted" },
+  comment:   { title: "Delete selected comment?",      msg: "This comment will be removed from the page. You can still restore it with Undo (Ctrl+Z).", toast: "Comment deleted" },
+  ink:       { title: "Delete selected ink drawing?",  msg: "This ink drawing will be removed from the page. You can still restore it with Undo (Ctrl+Z).", toast: "Ink drawing deleted" },
+  markup:    { title: "Delete selected markup?",       msg: "This markup annotation will be removed from the page. You can still restore it with Undo (Ctrl+Z).", toast: "Markup deleted" },
+  formField: { title: "Delete selected form field?",   msg: "This fillable form field will be removed from the page. You can still restore it with Undo (Ctrl+Z).", toast: "Form field deleted" }
+};
+
+async function requestConfirmDeleteInlineText(onConfirmed) {
+  const meta = ELEMENT_DELETE_META.hit;
+  const confirmed = await showConfirmDialog({
+    title: meta.title,
+    message: meta.msg,
+    confirmText: "Delete",
+    cancelText: "Cancel",
+    variant: "danger",
+    icon: "trash-2"
+  });
+  if (!confirmed) return false;
+  if (typeof onConfirmed === "function") onConfirmed();
+  if (typeof showWorkspaceUndoToast === "function") showWorkspaceUndoToast(meta.toast);
+  return true;
+}
+
+async function requestDeleteSelectedElement() {
+  const sel = workspace.selectedItem;
+  if (!sel) return false;
+  const meta = ELEMENT_DELETE_META[sel.kind] || {
+    title: "Delete selected element?",
+    msg: "This element will be removed from the page. You can still restore it with Undo (Ctrl+Z).",
+    toast: "Element deleted"
+  };
+
+  if (sel.kind === "hit" && _activeInlineEditor && typeof _activeInlineEditor.onDeleteKey === "function") {
+    return requestConfirmDeleteInlineText(() => _activeInlineEditor.onDeleteKey());
+  }
+
+  const confirmed = await showConfirmDialog({
+    title: meta.title,
+    message: meta.msg,
+    confirmText: "Delete",
+    cancelText: "Cancel",
+    variant: "danger",
+    icon: "trash-2"
+  });
+  if (!confirmed) return false;
+
+  workspace.selectedItem = sel;
+  if (deleteSelectedTextElement()) {
+    if (typeof showWorkspaceUndoToast === "function") showWorkspaceUndoToast(meta.toast);
+    return true;
+  }
+  return false;
 }
 
 function deleteSelectedTextElement() {

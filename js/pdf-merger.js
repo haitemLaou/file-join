@@ -856,3 +856,99 @@ async function mergePdf(P) {
   workspace.pages = pages;
   return await compileWorkspacePdf(P);
 }
+
+/**
+ * Convert an image File (e.g., pasted screenshot) into a standalone 1-page PDF source
+ * using pdf-lib with configurable target page size & margin behavior.
+ */
+async function createPdfPageFromImageFile(file, options = {}) {
+  await ensurePdfJsWorker();
+  const { PDFDocument } = PDFLib;
+  const sizeMode = options.sizeMode || "match"; // "match" | "a4-portrait" | "a4-landscape" | "exact"
+  const displayName = String(options.name || file.name || "Screenshot.png").trim() || "Screenshot.png";
+
+  const bytesRaw = new Uint8Array(await file.arrayBuffer());
+  const isPngSig = bytesRaw.length >= 4 && bytesRaw[0] === 0x89 && bytesRaw[1] === 0x50 && bytesRaw[2] === 0x4E && bytesRaw[3] === 0x47;
+  const isJpgSig = bytesRaw.length >= 3 && bytesRaw[0] === 0xFF && bytesRaw[1] === 0xD8 && bytesRaw[2] === 0xFF;
+
+  const doc = await PDFDocument.create();
+  let emb;
+  if (isPngSig) {
+    emb = await doc.embedPng(bytesRaw);
+  } else if (isJpgSig) {
+    emb = await doc.embedJpg(bytesRaw);
+  } else {
+    const bm = await createImageBitmap(file);
+    const c = document.createElement("canvas");
+    c.width = bm.width;
+    c.height = bm.height;
+    c.getContext("2d").drawImage(bm, 0, 0);
+    if (typeof bm.close === "function") bm.close();
+    const pngBytes = new Uint8Array(await new Promise(r => c.toBlob(r, "image/png")).then(b => b.arrayBuffer()));
+    emb = await doc.embedPng(pngBytes);
+  }
+
+  let W, H, margin;
+  if (sizeMode === "exact") {
+    W = Math.max(1, emb.width);
+    H = Math.max(1, emb.height);
+    margin = 0;
+  } else if (sizeMode === "a4-portrait") {
+    W = 595.28;
+    H = 841.89;
+    margin = 24;
+  } else if (sizeMode === "a4-landscape") {
+    W = 841.89;
+    H = 595.28;
+    margin = 24;
+  } else {
+    const ref = options.refPage || getPageById(workspace.activePageId) || workspace.pages[0];
+    const eff = ref ? getEffectivePageSize(ref) : { widthPt: 595.28, heightPt: 841.89 };
+    W = eff.widthPt || 595.28;
+    H = eff.heightPt || 841.89;
+    margin = Math.min(24, W * 0.05, H * 0.05);
+  }
+
+  const page = doc.addPage([W, H]);
+  if (margin === 0) {
+    page.drawImage(emb, { x: 0, y: 0, width: W, height: H });
+  } else {
+    const availW = Math.max(1, W - 2 * margin);
+    const availH = Math.max(1, H - 2 * margin);
+    const scale = Math.min(availW / emb.width, availH / emb.height);
+    const dw = emb.width * scale;
+    const dh = emb.height * scale;
+    page.drawImage(emb, {
+      x: (W - dw) / 2,
+      y: (H - dh) / 2,
+      width: dw,
+      height: dh
+    });
+  }
+
+  const pdfBytes = new Uint8Array(await doc.save());
+  const pdfJsDoc = await pdfjsLib.getDocument({ data: pdfBytes.slice() }).promise;
+  const srcId = nextId("src");
+
+  workspace.sources.set(srcId, {
+    id: srcId,
+    kind: "pdf",
+    name: displayName,
+    pdfBytes,
+    pdfJsDoc
+  });
+
+  return ensurePageModel({
+    id: nextId("pg"),
+    sourceId: srcId,
+    originalPageIndex: 0,
+    kind: "pdf",
+    sourceName: displayName,
+    widthPt: W,
+    heightPt: H,
+    rotation: 0,
+    cropBox: null,
+    textEdits: { patchedItems: [], addedBoxes: [] },
+    annotations: createEmptyAnnotations()
+  });
+}

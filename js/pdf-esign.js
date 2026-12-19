@@ -128,15 +128,42 @@ function wireEsignLeftPanelEvents() {
   });
 
   $$(".sig-del-btn").forEach(btn => {
-    btn.addEventListener("click", e => {
+    btn.addEventListener("click", async e => {
       e.stopPropagation();
       const kind = btn.dataset.delKind;
       const id = btn.dataset.delSig;
-      const next = loadSavedEsignList(kind).filter(s => s.id !== id);
+      const isInit = kind === "initials";
+      const confirmed = await showConfirmDialog({
+        title: isInit ? "Delete saved initials?" : "Delete saved signature?",
+        message: `This ${isInit ? "initials graphic" : "signature"} will be removed from your saved browser signatures.`,
+        confirmText: "Delete",
+        cancelText: "Cancel",
+        variant: "danger",
+        icon: "trash-2"
+      });
+      if (!confirmed) return;
+
+      const curList = loadSavedEsignList(kind);
+      const removedIdx = curList.findIndex(s => s.id === id);
+      if (removedIdx === -1) return;
+      const removedItem = curList[removedIdx];
+      const next = curList.filter(s => s.id !== id);
       saveEsignList(kind, next);
       if (workspace.pendingSignatureStamp?.id === id) workspace.pendingSignatureStamp = null;
       renderLeftPanel();
-      toast(`Removed saved ${kind}`);
+
+      toast(`Deleted saved ${kind}`, "ok", 5000, {
+        label: "Undo",
+        onClick: () => {
+          const restored = loadSavedEsignList(kind);
+          if (!restored.some(s => s.id === removedItem.id)) {
+            restored.splice(clamp(removedIdx, 0, restored.length), 0, removedItem);
+            saveEsignList(kind, restored.slice(0, 12));
+          }
+          renderLeftPanel();
+          toast(`Restored saved ${kind}`, "ok", 2200);
+        }
+      });
     });
   });
 

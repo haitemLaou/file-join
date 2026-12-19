@@ -90,13 +90,25 @@ $("#queue-group-popover").addEventListener("click", e => {
 });
 
 $("#rev").onclick = () => { files.reverse(); pending = {}; showErr([]); refresh(); };
-$("#clr").onclick = () => {
+$("#clr").onclick = async () => {
+  if (!files.length) return;
+  const count = files.length;
+  const confirmed = await showConfirmDialog({
+    title: `Clear all ${count} ${count === 1 ? "file" : "files"} from the queue?`,
+    message: "All queued files will be removed from the staging list. Your original files on disk are untouched.",
+    confirmText: "Clear All",
+    cancelText: "Cancel",
+    variant: "danger",
+    icon: "trash-2"
+  });
+  if (!confirmed) return;
   files.forEach(f => f.url && URL.revokeObjectURL(f.url));
   files = [];
   pending = {};
   custom = false;
   showErr([]);
   refresh();
+  toast("Cleared staging queue");
 };
 
 $("#fmt").onchange = () => {
@@ -108,13 +120,24 @@ $("#rst").onclick = () => { custom = false; $("#fn").value = suggest(); };
 $("#merge-btn").onclick = mergeIntoWorkspace;
 
 const L = $("#list");
-L.addEventListener("click", e => {
+L.addEventListener("click", async e => {
   const t = e.target.closest("button");
   if (!t) return;
   const d = t.dataset;
   if (d.up !== undefined) move(+d.up, +d.up - 1);
   else if (d.dn !== undefined) move(+d.dn, +d.dn + 1);
   else if (d.del) {
+    const target = files.find(f => f.id == d.del);
+    if (!target) return;
+    const confirmed = await showConfirmDialog({
+      title: `Remove "${target.name}" from the queue?`,
+      message: "This file will be removed from the staging queue. Your original file on disk will not be modified.",
+      confirmText: "Remove",
+      cancelText: "Cancel",
+      variant: "danger",
+      icon: "trash-2"
+    });
+    if (!confirmed) return;
     const i = files.findIndex(f => f.id == d.del);
     if (i >= 0) {
       const [f] = files.splice(i, 1);
@@ -123,6 +146,7 @@ L.addEventListener("click", e => {
     pending = {};
     showErr([]);
     refresh();
+    toast(`Removed "${target.name}"`);
   } else if (d.at !== undefined) {
     insertAt = +d.at;
     $("#inp").click();
@@ -171,10 +195,7 @@ L.addEventListener("drop", e => {
    Post-Merge 4-Zone Studio Event Wiring
    ========================================================= */
 $("#ws-back").onclick = () => {
-  if (workspace.history.length > 0 && !confirm("Return to the file queue? Workspace edits will be cleared.")) {
-    return;
-  }
-  exitWorkspaceToStaging();
+  requestExitWorkspaceToStaging();
 };
 
 $("#ws-fn").oninput = e => {
@@ -455,7 +476,12 @@ document.addEventListener("fullscreenchange", () => {
 });
 
 /* Global Keyboard Shortcuts (Preview Lightbox, Ctrl+F, Ctrl+P, Undo/Redo, Delete, Escape, Pagination) */
+const NON_TEXT_INPUT_TYPES = new Set(["checkbox", "radio", "button", "submit", "reset", "range", "color", "file"]);
+
 document.addEventListener("keydown", e => {
+  if (typeof isConfirmDialogOpen === "function" && isConfirmDialogOpen()) return;
+  if (typeof isPasteChoiceModalOpen === "function" && isPasteChoiceModalOpen()) return;
+
   if (typeof isFolderPreviewOpen === "function" && isFolderPreviewOpen()) {
     if (e.key === "Escape") {
       e.preventDefault();
@@ -499,11 +525,13 @@ document.addEventListener("keydown", e => {
   if (!workspace.active) return;
 
   const activeEl = document.activeElement;
-  const isTyping = activeEl && (
-    activeEl.tagName === "INPUT" ||
+  const isTextInput = activeEl && activeEl.tagName === "INPUT" && !NON_TEXT_INPUT_TYPES.has((activeEl.type || "text").toLowerCase());
+  const isTyping = Boolean(activeEl && (
+    isTextInput ||
     activeEl.tagName === "TEXTAREA" ||
-    activeEl.isContentEditable
-  );
+    activeEl.isContentEditable ||
+    activeEl.closest?.("[contenteditable='true']")
+  ));
   const mod = e.ctrlKey || e.metaKey;
 
   if (mod && workspace.format === "pdf" && e.key.toLowerCase() === "f") {
@@ -567,9 +595,25 @@ document.addEventListener("keydown", e => {
   }
 
   if ((e.key === "Delete" || e.key === "Backspace") && !isTyping) {
-    if (deleteSelectedTextElement()) {
+    const studioModal = $("#studio-modal-backdrop");
+    if (studioModal && !studioModal.classList.contains("hide")) return;
+
+    if (workspace.selectedItem) {
       e.preventDefault();
+      requestDeleteSelectedElement();
       return;
+    }
+    if (workspace.format === "pdf") {
+      if (workspace.selectedPageIds.length > 0) {
+        e.preventDefault();
+        requestDeleteSelectedPages([...workspace.selectedPageIds]);
+        return;
+      }
+      if (workspace.activePageId && workspace.pages.length > 0) {
+        e.preventDefault();
+        requestDeletePageById(workspace.activePageId);
+        return;
+      }
     }
   }
 

@@ -124,6 +124,7 @@ function renderPagesDrawerContent(headActEl, subheadEl, bodyEl) {
     item.draggable = true;
     item.dataset.pageId = pg.id;
 
+    const canDeletePage = workspace.pages.length > 1;
     item.innerHTML = `
       <div class="drawer-thumb-wrap">
         <div class="drawer-thumb-sheet" data-aspect="${aspect.toFixed(4)}" style="width:${wPx}px;height:${hPx}px">
@@ -135,7 +136,7 @@ function renderPagesDrawerContent(headActEl, subheadEl, bodyEl) {
       <div class="drawer-mini-actions">
         <button type="button" class="drawer-mini-btn rot-cw" title="Rotate 90° CW">${iconSvg("rotate-cw", 12)}</button>
         <button type="button" class="drawer-mini-btn rot-ccw" title="Rotate 90° CCW">${iconSvg("rotate-ccw", 12)}</button>
-        <button type="button" class="drawer-mini-btn del" title="Delete page">${iconSvg("trash-2", 12)}</button>
+        <button type="button" class="drawer-mini-btn del" ${!canDeletePage ? "disabled" : ""} title="${canDeletePage ? `Delete Page ${idx + 1}` : "Cannot delete the only remaining page"}" aria-label="${canDeletePage ? `Delete Page ${idx + 1}` : "Cannot delete the only remaining page"}">${iconSvg("trash-2", 12)}</button>
       </div>
     `;
 
@@ -166,11 +167,9 @@ function renderPagesDrawerContent(headActEl, subheadEl, bodyEl) {
       updateHistoryButtons();
       await renderWorkspace();
     };
-    item.querySelector(".del").onclick = async e => {
+    item.querySelector(".del").onclick = e => {
       e.stopPropagation();
-      deletePageById(pg.id);
-      updateHistoryButtons();
-      await renderWorkspace();
+      requestDeletePageById(pg.id);
     };
 
     // Drag & drop reordering synchronized with workspace-state.js
@@ -260,12 +259,22 @@ function openPagesOverflowMenu(anchorEl) {
       ${iconSvg("scissors", 14)}
       <div class="pop-item-title">Extract ${selCount ? `Selected (${selCount})` : "Pages…"}</div>
     </button>
-    ${selCount ? `
-      <button type="button" class="popover-item" id="pom-del" style="color:var(--err)">
+    ${selCount ? (() => {
+      const onlyOne = workspace.pages.length <= 1;
+      const allSelected = selCount >= workspace.pages.length;
+      const delDisabled = onlyOne || allSelected;
+      const delTitle = onlyOne
+        ? "Cannot delete the only remaining page"
+        : allSelected
+          ? "Cannot delete all pages — at least 1 page must remain"
+          : `Delete ${selCount} selected pages`;
+      return `
+      <button type="button" class="popover-item" id="pom-del" style="color:var(--err)" ${delDisabled ? "disabled" : ""} title="${delTitle}">
         ${iconSvg("trash-2", 14)}
         <div class="pop-item-title">Delete Selected (${selCount})</div>
       </button>
-    ` : ""}
+    `;
+    })() : ""}
   `;
 
   pop.classList.remove("hide");
@@ -308,13 +317,9 @@ function openPagesOverflowMenu(anchorEl) {
     openExtractPagesModal(defRange);
   };
   if ($("#pom-del")) {
-    $("#pom-del").onclick = async () => {
+    $("#pom-del").onclick = () => {
       pop.classList.add("hide");
-      if (deleteSelectedPages(workspace.selectedPageIds)) {
-        updateHistoryButtons();
-        await renderWorkspace();
-        toast(`Deleted ${selCount} page(s)`);
-      }
+      requestDeleteSelectedPages([...workspace.selectedPageIds]);
     };
   }
 }
@@ -364,11 +369,21 @@ async function renderBookmarksDrawerContent(headActEl, bodyEl) {
       del.type = "button";
       del.className = "btn-icon btn-xs";
       del.innerHTML = iconSvg("x", 12);
-      del.onclick = () => {
+      del.onclick = async () => {
+        const ok = await showConfirmDialog({
+          title: `Delete bookmark "${bm.title}"?`,
+          message: "This custom bookmark will be removed. You can still restore it with Undo (Ctrl+Z).",
+          confirmText: "Delete",
+          cancelText: "Cancel",
+          variant: "danger",
+          icon: "trash-2"
+        });
+        if (!ok) return;
         pushHistory();
         workspace.customBookmarks = workspace.customBookmarks.filter(x => x.id !== bm.id);
         updateHistoryButtons();
         renderRightDrawer();
+        showWorkspaceUndoToast("Bookmark deleted");
       };
       row.appendChild(btn);
       row.appendChild(del);
@@ -479,7 +494,7 @@ function renderCommentsDrawerContent(headActEl, subheadEl, bodyEl) {
     card.querySelector(".cm-del").onclick = e => {
       e.stopPropagation();
       workspace.selectedItem = { kind: "comment", pageId: entry.pg.id, id: entry.cm.id };
-      deleteSelectedAnnotation();
+      requestDeleteSelectedElement();
     };
     bodyEl.appendChild(card);
   }

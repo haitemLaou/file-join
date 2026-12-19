@@ -45,6 +45,7 @@ function exitWorkspaceToStaging() {
   closeOpenCommentPopover();
   closeInsertPopover();
   closeStudioModal();
+  if (typeof closePasteChoiceModal === "function") closePasteChoiceModal();
   if (workspace.viewSettings.readMode) toggleReadMode(false);
   resetWorkspaceState();
 
@@ -53,6 +54,113 @@ function exitWorkspaceToStaging() {
   $$(".ws-only").forEach(el => el.classList.add("hide"));
   $("#staging-view").classList.remove("hide");
   $("#stage-status").classList.remove("hide");
+}
+
+async function requestExitWorkspaceToStaging() {
+  if (typeof isWorkspaceDirty === "function" ? isWorkspaceDirty() : workspace.history.length > 0) {
+    const ok = await showConfirmDialog({
+      title: "Return to files?",
+      message: "Return to files? Unsaved workspace edits will be lost.",
+      confirmText: "Return to Files",
+      cancelText: "Cancel",
+      variant: "warning",
+      icon: "alert-triangle"
+    });
+    if (!ok) return false;
+  }
+  exitWorkspaceToStaging();
+  return true;
+}
+
+function showWorkspaceUndoToast(message, customUndoFn = null) {
+  toast(message, "ok", 5000, {
+    label: "Undo",
+    onClick: async () => {
+      if (typeof customUndoFn === "function") {
+        await customUndoFn();
+        return;
+      }
+      if (undoWorkspace()) {
+        if (workspace.format === "pdf") renderLeftPanel();
+        await renderWorkspace();
+        toast("Restored deleted item", "ok", 2200);
+      }
+    }
+  });
+}
+
+async function requestDeletePageById(pageId) {
+  if (workspace.pages.length <= 1) {
+    toast("Cannot delete the only remaining page", "err");
+    return false;
+  }
+  const idx = workspace.pages.findIndex(p => p.id === pageId);
+  if (idx === -1) return false;
+  const pageNum = idx + 1;
+  const pg = workspace.pages[idx];
+  const hasEdits = pageHasEdits(pg);
+  const confirmed = await showConfirmDialog({
+    title: `Delete Page ${pageNum}?`,
+    message: hasEdits
+      ? `Page ${pageNum} and all edits on it will be removed. You can still restore it with Undo (Ctrl+Z).`
+      : `Page ${pageNum} will be removed from this document. You can still restore it with Undo (Ctrl+Z).`,
+    confirmText: "Delete",
+    cancelText: "Cancel",
+    variant: "danger",
+    icon: "trash-2"
+  });
+  if (!confirmed) return false;
+  if (workspace.pages.length <= 1) {
+    toast("Cannot delete the only remaining page", "err");
+    return false;
+  }
+  if (deletePageById(pageId)) {
+    updateHistoryButtons();
+    if (workspace.format === "pdf" && workspace.activeTopTab === "edit") renderLeftPanel();
+    await renderWorkspace();
+    showWorkspaceUndoToast(`Page ${pageNum} deleted`);
+    return true;
+  }
+  return false;
+}
+
+async function requestDeleteSelectedPages(pageIds) {
+  const existingSet = new Set(workspace.pages.map(p => p.id));
+  const validIds = [...new Set(pageIds || [])].filter(id => existingSet.has(id));
+  if (!validIds.length) return false;
+  if (validIds.length === 1) {
+    return requestDeletePageById(validIds[0]);
+  }
+  if (workspace.pages.length <= 1) {
+    toast("Cannot delete the only remaining page", "err");
+    return false;
+  }
+  if (workspace.pages.length - validIds.length < 1) {
+    toast("Cannot delete all pages — at least 1 page must remain", "err");
+    return false;
+  }
+  const count = validIds.length;
+  const confirmed = await showConfirmDialog({
+    title: `Delete ${count} selected pages?`,
+    message: `${count} selected pages and all edits on them will be removed. You can still restore them with Undo (Ctrl+Z).`,
+    confirmText: "Delete",
+    cancelText: "Cancel",
+    variant: "danger",
+    icon: "trash-2"
+  });
+  if (!confirmed) return false;
+  if (workspace.pages.length - validIds.length < 1) {
+    toast("Cannot delete all pages — at least 1 page must remain", "err");
+    return false;
+  }
+  if (deleteSelectedPages(validIds)) {
+    updateHistoryButtons();
+    if (workspace.format === "pdf" && workspace.activeTopTab === "edit") renderLeftPanel();
+    await renderWorkspace();
+    showWorkspaceUndoToast(`${count} pages deleted`);
+    return true;
+  }
+  return false;
 }
 
 function refreshWorkspaceMeta() {
@@ -80,6 +188,13 @@ function refreshWorkspaceMeta() {
 
     const revBtn = $("#ws-reverse");
     if (revBtn) revBtn.disabled = n < 2;
+
+    const edDelBtn = $("#ed-delete");
+    if (edDelBtn) {
+      const onlyOne = n <= 1;
+      edDelBtn.disabled = onlyOne;
+      edDelBtn.title = onlyOne ? "Cannot delete the only remaining page" : "Delete active page";
+    }
 
     syncReadModeLabel();
     updateCommentsRailBadge();
@@ -231,6 +346,7 @@ function wireAllToolsLeftPanelEvents() {
 function renderEditLeftPanelHtml() {
   const t = workspace.activeTool;
   const hasPages = workspace.pages.length > 0;
+  const canDeletePage = workspace.pages.length > 1;
   return `
     <div>
       <div class="lp-section-label">Active Page</div>
@@ -241,7 +357,7 @@ function renderEditLeftPanelHtml() {
         <button type="button" class="edit-quick-btn ${t === "crop" ? "active" : ""}" id="ed-crop" ${!hasPages ? "disabled" : ""} title="Crop active page">
           ${iconSvg("crop", 15)}<span>Crop</span>
         </button>
-        <button type="button" class="edit-quick-btn" id="ed-delete" ${!hasPages ? "disabled" : ""} title="Delete active page">
+        <button type="button" class="edit-quick-btn" id="ed-delete" ${!canDeletePage ? "disabled" : ""} title="${canDeletePage ? "Delete active page" : "Cannot delete the only remaining page"}">
           ${iconSvg("trash-2", 15)}<span>Delete</span>
         </button>
         <button type="button" class="edit-quick-btn" id="ed-extract" ${!hasPages ? "disabled" : ""} title="Extract pages as standalone PDF">
@@ -319,12 +435,8 @@ function wireEditLeftPanelEvents() {
   $("#ed-rotate").onclick = () => rotateActiveWorkspacePage(90);
   $("#ed-crop").onclick = () => startCropActivePage();
   $("#ed-delete").onclick = () => {
-    const pg = getPageById(workspace.activePageId);
-    if (pg && deletePageById(pg.id)) {
-      updateHistoryButtons();
-      renderWorkspace();
-      toast("Removed active page");
-    }
+    const pg = getPageById(workspace.activePageId) || workspace.pages[0];
+    if (pg) requestDeletePageById(pg.id);
   };
   $("#ed-extract").onclick = () => openExtractPagesModal();
   $("#ed-organize").onclick = () => openGridOrganizerView();
@@ -723,6 +835,7 @@ function createGridPageCard(pg, index) {
   card.dataset.index = String(index);
 
   const edited = pageHasEdits(pg);
+  const canDeletePage = workspace.pages.length > 1;
   card.innerHTML = `
     <div class="page-card-actions">
       <button type="button" class="card-act-btn card-act-open" title="Open &amp; edit this page" aria-label="Open page">
@@ -732,7 +845,7 @@ function createGridPageCard(pg, index) {
         <button type="button" class="card-act-btn card-act-rot" title="Rotate 90° CW" aria-label="Rotate page">
           ${iconSvg("rotate-cw", 13)}
         </button>
-        <button type="button" class="card-act-btn card-act-del" title="Remove page" aria-label="Remove page">
+        <button type="button" class="card-act-btn card-act-del" ${!canDeletePage ? "disabled" : ""} title="${canDeletePage ? `Delete Page ${index + 1}` : "Cannot delete the only remaining page"}" aria-label="${canDeletePage ? `Delete Page ${index + 1}` : "Cannot delete the only remaining page"}">
           ${iconSvg("trash-2", 13)}
         </button>
       </div>
@@ -775,9 +888,7 @@ function createGridPageCard(pg, index) {
 
   card.querySelector(".card-act-del").addEventListener("click", e => {
     e.stopPropagation();
-    deletePageById(pg.id);
-    updateHistoryButtons();
-    renderWorkspace();
+    requestDeletePageById(pg.id);
   });
 
   card.addEventListener("dragstart", e => {
@@ -984,6 +1095,7 @@ function createDocPageWrapper(pg, index) {
   const fullW = Math.round(pg.widthPt * workspace.zoom);
   const fullH = Math.round(pg.heightPt * workspace.zoom);
 
+  const canDeletePage = workspace.pages.length > 1;
   const header = document.createElement("div");
   header.className = "doc-page-header";
   header.style.maxWidth = `${shellW}px`;
@@ -997,7 +1109,7 @@ function createDocPageWrapper(pg, index) {
       <button type="button" class="btn-ghost btn-xs doc-rot-page" title="Rotate page ${index + 1} CW">
         ${iconSvg("rotate-cw", 12)}
       </button>
-      <button type="button" class="btn-danger-ghost btn-xs doc-del-page" title="Remove page ${index + 1}">
+      <button type="button" class="btn-danger-ghost btn-xs doc-del-page" ${!canDeletePage ? "disabled" : ""} title="${canDeletePage ? `Delete Page ${index + 1}` : "Cannot delete the only remaining page"}">
         ${iconSvg("trash-2", 12)} Remove
       </button>
     </div>`;
@@ -1009,9 +1121,7 @@ function createDocPageWrapper(pg, index) {
   });
 
   header.querySelector(".doc-del-page").addEventListener("click", () => {
-    deletePageById(pg.id);
-    updateHistoryButtons();
-    renderWorkspace();
+    requestDeletePageById(pg.id);
   });
 
   const shell = document.createElement("div");
