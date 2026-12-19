@@ -1,11 +1,24 @@
-/* app.js – event wiring, keyboard shortcuts, and bootstrap */
+/* app.js – event wiring, keyboard shortcuts, scroll tracking, and bootstrap */
 hydrateIcons();
 
 /* =========================================================
-   Pre-Merge Staging Event Wiring
+   Pre-Merge Staging Event Wiring (100% Preserved)
    ========================================================= */
 $("#pick").onclick = () => { insertAt = null; $("#inp").click(); };
 $("#inp").onchange = e => { addFiles(e.target.files, insertAt); e.target.value = ""; insertAt = null; };
+$("#pick-folder").onclick = () => { insertAt = null; $("#inp-folder").click(); };
+$("#inp-folder").onchange = async e => {
+  const collected = collectFolderInputEntries(e.target.files);
+  e.target.value = "";
+  const targetPos = insertAt;
+  insertAt = null;
+  await openFolderImportModal(collected.entries, {
+    mode: "staging",
+    insertAt: targetPos,
+    rootFolders: collected.rootFolders,
+    skippedSystem: collected.skippedSystem
+  });
+};
 
 const dz = $("#drop");
 ["dragenter", "dragover"].forEach(t =>
@@ -17,14 +30,62 @@ const dz = $("#drop");
   })
 );
 ["dragleave", "drop"].forEach(t => dz.addEventListener(t, () => dz.classList.remove("over")));
-dz.addEventListener("drop", e => { e.preventDefault(); addFiles(e.dataTransfer.files, null); });
+dz.addEventListener("drop", async e => {
+  e.preventDefault();
+  e.stopPropagation();
+  const collected = await collectDroppedItems(e.dataTransfer);
+  if (collected.hasDirectory) {
+    await openFolderImportModal(collected.entries, {
+      mode: "staging",
+      insertAt: null,
+      rootFolders: collected.rootFolders,
+      skippedSystem: collected.skippedSystem
+    });
+    return;
+  }
+  if (collected.entries.length) {
+    await addFiles(collected.entries, null);
+  }
+});
 
 window.addEventListener("dragover", e => e.preventDefault());
-window.addEventListener("drop", e => {
+window.addEventListener("drop", async e => {
   e.preventDefault();
-  // Allow dropping PDF/Image files directly onto the PDF workspace to append pages
-  if (workspace.active && workspace.format === "pdf" && e.dataTransfer?.files?.length) {
-    importFilesIntoWorkspace(e.dataTransfer.files, workspace.pages.length);
+  if (workspace.active && workspace.format === "pdf") {
+    const collected = await collectDroppedItems(e.dataTransfer);
+    if (collected.hasDirectory) {
+      await openFolderImportModal(collected.entries, {
+        mode: "workspace",
+        insertAt: workspace.pages.length,
+        rootFolders: collected.rootFolders,
+        skippedSystem: collected.skippedSystem
+      });
+      return;
+    }
+    if (collected.entries.length) {
+      await importFilesIntoWorkspace(collected.entries.map(x => x.file), workspace.pages.length);
+    }
+  }
+});
+
+$("#queue-group-btn").onclick = e => {
+  e.stopPropagation();
+  openQueueGroupPopover($("#queue-group-btn"));
+};
+
+$("#queue-group-popover").addEventListener("click", e => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  const d = btn.dataset;
+  if (d.qgrpAct) {
+    applyQueueGroupSelection(d.qgrpAct);
+    closeQueueGroupPopover();
+  } else if (d.qgrpFmt) {
+    applyQueueGroupSelection("fmt", d.qgrpFmt);
+    closeQueueGroupPopover();
+  } else if (d.qgrpFolder !== undefined) {
+    applyQueueGroupSelection("folder", d.qgrpFolder);
+    renderQueueGroupPopover();
   }
 });
 
@@ -38,7 +99,10 @@ $("#clr").onclick = () => {
   refresh();
 };
 
-$("#fmt").onchange = fmtChanged;
+$("#fmt").onchange = () => {
+  userPickedZip = $("#fmt").value === "zip";
+  fmtChanged();
+};
 $("#fn").oninput = () => { custom = true; };
 $("#rst").onclick = () => { custom = false; $("#fn").value = suggest(); };
 $("#merge-btn").onclick = mergeIntoWorkspace;
@@ -66,6 +130,15 @@ L.addEventListener("click", e => {
 });
 
 L.addEventListener("change", e => {
+  const qsel = e.target.dataset.qsel;
+  if (qsel) {
+    const target = files.find(f => f.id == qsel);
+    if (target) {
+      target.selected = e.target.checked;
+      refresh();
+    }
+    return;
+  }
   const r = e.target.dataset.rk;
   if (r) {
     pending[r] = e.target.value;
@@ -95,7 +168,7 @@ L.addEventListener("drop", e => {
 });
 
 /* =========================================================
-   Post-Merge Workspace Event Wiring
+   Post-Merge 4-Zone Studio Event Wiring
    ========================================================= */
 $("#ws-back").onclick = () => {
   if (workspace.history.length > 0 && !confirm("Return to the file queue? Workspace edits will be cleared.")) {
@@ -109,30 +182,84 @@ $("#ws-fn").oninput = e => {
 };
 
 $("#ws-download").onclick = exportWorkspaceDocument;
+$("#ws-print").onclick = printWorkspaceDocument;
 
-$("#ws-view-grid").onclick = () => {
-  if (workspace.viewMode === "grid") return;
-  workspace.viewMode = "grid";
-  renderWorkspace();
-};
+$("#studio-mode-tabs").addEventListener("click", e => {
+  const tabBtn = e.target.closest("[data-studio-tab]");
+  if (!tabBtn) return;
+  setTopStudioTab(tabBtn.dataset.studioTab);
+});
 
-$("#ws-view-doc").onclick = () => {
-  if (workspace.viewMode === "document") return;
-  workspace.viewMode = "document";
-  renderWorkspace();
-};
+$("#ws-grid-done-btn").onclick = exitGridOrganizerView;
 
 $("#ws-undo").onclick = () => {
-  if (undoWorkspace()) renderWorkspace();
+  if (undoWorkspace()) {
+    if (workspace.format === "pdf") renderLeftPanel();
+    renderWorkspace();
+  }
 };
 
 $("#ws-redo").onclick = () => {
-  if (redoWorkspace()) renderWorkspace();
+  if (redoWorkspace()) {
+    if (workspace.format === "pdf") renderLeftPanel();
+    renderWorkspace();
+  }
 };
+
+$("#left-panel-close").onclick = () => setLeftPanelOpen(false);
+$("#left-panel-reopen").onclick = () => setLeftPanelOpen(true);
+
+/* Floating Quick-Tools Pill */
+$("#quick-tools-pill").addEventListener("click", e => {
+  const btn = e.target.closest("[data-qtool]");
+  if (!btn) return;
+  setActiveStudioTool(btn.dataset.qtool);
+});
+
+$("#pill-color-btn").onclick = e => {
+  e.stopPropagation();
+  openColorSwatchPopover($("#pill-color-btn"));
+};
+
+/* Right Utility Rail & Slide-Out Drawers */
+$("#rail-btn-comments").onclick = () => toggleRightDrawer("comments");
+$("#rail-btn-bookmarks").onclick = () => toggleRightDrawer("bookmarks");
+$("#rail-btn-pages").onclick = () => toggleRightDrawer("pages");
+$("#right-drawer-close").onclick = () => {
+  workspace.rightDrawer = null;
+  renderRightDrawer();
+};
+
+$("#rail-page-input").addEventListener("keydown", e => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    jumpToPageNumber(e.target.value);
+    e.target.blur();
+  }
+});
+
+$("#rail-prev-page").onclick = () => stepDocumentPage(-1);
+$("#rail-next-page").onclick = () => stepDocumentPage(1);
+$("#read-prev-page").onclick = () => stepDocumentPage(-1);
+$("#read-next-page").onclick = () => stepDocumentPage(1);
+$("#read-exit-btn").onclick = () => toggleReadMode(false);
+
+$("#rail-rotate-cw").onclick = () => rotateActiveWorkspacePage(90);
+$("#rail-view-btn").onclick = e => {
+  e.stopPropagation();
+  toggleViewSettingsPopover($("#rail-view-btn"));
+};
+
+function stepDocumentPage(delta) {
+  if (!workspace.pages.length) return;
+  const idx = Math.max(0, workspace.pages.findIndex(p => p.id === workspace.activePageId));
+  const nextIdx = clamp(idx + delta, 0, workspace.pages.length - 1);
+  jumpToPageNumber(nextIdx + 1);
+}
 
 $("#ws-zoom-in").onclick = () => {
   if (workspace.viewMode === "document") {
-    workspace.zoom = clamp(Math.round((workspace.zoom + 0.15) * 100) / 100, 0.5, 2.5);
+    workspace.zoom = clamp(Math.round((workspace.zoom + 0.15) * 100) / 100, 0.35, 3.0);
     renderWorkspace();
   } else {
     workspace.gridThumbW = clamp(workspace.gridThumbW + 24, 136, 280);
@@ -144,7 +271,7 @@ $("#ws-zoom-in").onclick = () => {
 
 $("#ws-zoom-out").onclick = () => {
   if (workspace.viewMode === "document") {
-    workspace.zoom = clamp(Math.round((workspace.zoom - 0.15) * 100) / 100, 0.5, 2.5);
+    workspace.zoom = clamp(Math.round((workspace.zoom - 0.15) * 100) / 100, 0.35, 3.0);
     renderWorkspace();
   } else {
     workspace.gridThumbW = clamp(workspace.gridThumbW - 24, 136, 280);
@@ -166,113 +293,62 @@ $("#ws-zoom-reset").onclick = () => {
   }
 };
 
-$("#ws-zoom-fit").onclick = () => {
-  if (workspace.viewMode !== "document" || !workspace.pages.length) return;
-  const availW = Math.max(320, $("#workspace-view").clientWidth - 72);
-  const maxPageW = Math.max(...workspace.pages.map(p => p.widthPt));
-  workspace.zoom = clamp(Math.round((availW / maxPageW) * 100) / 100, 0.5, 2.2);
-  renderWorkspace();
-};
-
-$("#ws-add").onclick = e => {
-  e.stopPropagation();
-  openInsertPopover($("#ws-add"), workspace.pages.length);
-};
-
-$("#ws-reverse").onclick = () => {
-  if (reverseWorkspacePages()) {
-    updateHistoryButtons();
-    renderWorkspace();
-    toast("Reversed page order");
+/* Find Text & Tools Search */
+$("#studio-search-inp").addEventListener("input", e => {
+  handleStudioSearchInput(e.target.value);
+});
+$("#studio-search-inp").addEventListener("focus", e => {
+  if (e.target.value.trim()) handleStudioSearchInput(e.target.value);
+});
+$("#studio-search-inp").addEventListener("keydown", e => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    stepSearchMatch(e.shiftKey ? -1 : 1);
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    clearStudioSearch();
+    e.target.blur();
   }
-};
+});
+$("#studio-search-prev").onclick = () => stepSearchMatch(-1);
+$("#studio-search-next").onclick = () => stepSearchMatch(1);
+$("#studio-search-clear").onclick = () => clearStudioSearch();
 
-$("#ws-edit-toggle").onclick = async () => {
-  if (workspace.toolMode === "edit-text") {
-    workspace.toolMode = "view";
-    workspace.selectedItem = null;
-    await refreshAllDocOverlays();
-    return;
-  }
-  workspace.toolMode = "edit-text";
-  if (workspace.viewMode !== "document") {
-    workspace.viewMode = "document";
-    await renderWorkspace();
-  } else {
-    await refreshAllDocOverlays();
-  }
-};
-
-$("#tt-done").onclick = async () => {
-  closeActiveInlineEditor();
-  workspace.toolMode = "view";
-  workspace.selectedItem = null;
-  await refreshAllDocOverlays();
-};
-
-$("#ws-prev-page").onclick = () => stepDocumentPage(-1);
-$("#ws-next-page").onclick = () => stepDocumentPage(1);
-
-function stepDocumentPage(delta) {
-  if (!workspace.pages.length) return;
-  const idx = Math.max(0, workspace.pages.findIndex(p => p.id === workspace.activePageId));
-  const nextIdx = clamp(idx + delta, 0, workspace.pages.length - 1);
-  const pg = workspace.pages[nextIdx];
-  workspace.activePageId = pg.id;
-  refreshWorkspaceMeta();
-  const el = document.querySelector(`.doc-page-wrapper[data-page-id="${pg.id}"]`);
-  if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-/* Contextual Text Editor Toolbar Events */
-$("#tt-mode-select").onclick = () => {
-  workspace.textSubTool = "select";
-  refreshAllDocOverlays();
-};
-
-$("#tt-mode-add").onclick = () => {
-  workspace.textSubTool = "add";
-  refreshAllDocOverlays();
-};
-
-$("#tt-granularity").addEventListener("click", e => {
-  const btn = e.target.closest("[data-gran]");
-  if (!btn) return;
-  workspace.granularity = btn.dataset.gran;
-  refreshAllDocOverlays();
+/* Active Page Scroll Sync */
+let _scrollTick = null;
+$("#studio-stage-scroll").addEventListener("scroll", () => {
+  if (!workspace.active || workspace.format !== "pdf" || workspace.viewMode !== "document" || !workspace.viewSettings.continuousScroll) return;
+  if (_scrollTick) return;
+  _scrollTick = requestAnimationFrame(() => {
+    _scrollTick = null;
+    const sc = $("#studio-stage-scroll");
+    const scRect = sc.getBoundingClientRect();
+    const midY = scRect.top + scRect.height * 0.35;
+    let bestId = null;
+    let bestDist = Infinity;
+    $$(".doc-page-wrapper").forEach(w => {
+      const r = w.getBoundingClientRect();
+      const center = (r.top + r.bottom) / 2;
+      const dist = Math.abs(center - midY);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestId = w.dataset.pageId;
+      }
+    });
+    if (bestId && bestId !== workspace.activePageId) {
+      workspace.activePageId = bestId;
+      refreshWorkspaceMeta();
+      $$(".doc-page-shell.active-page-ring").forEach(s => s.classList.toggle("active-page-ring", s.dataset.pageId === bestId));
+      $$(".drawer-page-item").forEach(d => d.classList.toggle("active", d.dataset.pageId === bestId));
+    }
+  });
 });
 
-$("#tt-font").onchange = e => updateSelectedTextStyle("fontFamily", e.target.value);
-$("#tt-size").oninput = e => updateSelectedTextStyle("fontSize", clamp(Number(e.target.value) || 14, 6, 96));
-$("#tt-size").onchange = e => {
-  const val = clamp(Number(e.target.value) || 14, 6, 96);
-  e.target.value = val;
-  updateSelectedTextStyle("fontSize", val);
-};
-
-$("#tt-bold").onclick = () => {
-  const next = !workspace.style.bold;
-  $("#tt-bold").setAttribute("aria-pressed", String(next));
-  updateSelectedTextStyle("bold", next);
-};
-
-$("#tt-italic").onclick = () => {
-  const next = !workspace.style.italic;
-  $("#tt-italic").setAttribute("aria-pressed", String(next));
-  updateSelectedTextStyle("italic", next);
-};
-
-$("#tt-color").oninput = e => {
-  $("#tt-color-bar").style.background = e.target.value;
-  updateSelectedTextStyle("color", e.target.value);
-};
-
-$("#tt-bg").oninput = e => {
-  $("#tt-bg-bar").style.background = e.target.value;
-  updateSelectedTextStyle("bgColor", e.target.value);
-};
-
-$("#tt-delete").onclick = () => deleteSelectedTextElement();
+/* Modal Close Wiring */
+$("#studio-modal-close").onclick = closeStudioModal;
+$("#studio-modal-backdrop").addEventListener("click", e => {
+  if (e.target === $("#studio-modal-backdrop")) closeStudioModal();
+});
 
 /* =========================================================
    Insert Popover & File Import Handlers
@@ -291,11 +367,28 @@ $("#ins-file-btn").onclick = () => {
   $("#ws-import-inp").click();
 };
 
+$("#ins-folder-btn").onclick = () => {
+  closeInsertPopover();
+  $("#ws-import-folder-inp").click();
+};
+
 $("#ws-import-inp").onchange = async e => {
   const idx = workspace.pendingInsertAt ?? workspace.pages.length;
   const picked = e.target.files;
   await importFilesIntoWorkspace(picked, idx);
   e.target.value = "";
+};
+
+$("#ws-import-folder-inp").onchange = async e => {
+  const idx = workspace.pendingInsertAt ?? workspace.pages.length;
+  const collected = collectFolderInputEntries(e.target.files);
+  e.target.value = "";
+  await openFolderImportModal(collected.entries, {
+    mode: "workspace",
+    insertAt: idx,
+    rootFolders: collected.rootFolders,
+    skippedSystem: collected.skippedSystem
+  });
 };
 
 async function importFilesIntoWorkspace(fileList, atIndex) {
@@ -331,13 +424,78 @@ async function importFilesIntoWorkspace(fileList, atIndex) {
 
 document.addEventListener("click", e => {
   const pop = $("#insert-popover");
-  if (!pop.classList.contains("hide") && !pop.contains(e.target) && !e.target.closest("#ws-add") && !e.target.closest(".insert-plus-btn") && !e.target.closest(".doc-insert-pill")) {
+  if (pop && !pop.classList.contains("hide") && !pop.contains(e.target) && !e.target.closest("#ws-add") && !e.target.closest(".insert-plus-btn") && !e.target.closest(".doc-insert-pill") && !e.target.closest("#pd-add-btn")) {
     closeInsertPopover();
+  }
+  const vp = $("#view-settings-popover");
+  if (vp && !vp.classList.contains("hide") && !vp.contains(e.target) && !e.target.closest("#rail-view-btn")) {
+    vp.classList.add("hide");
+  }
+  const cp = $("#color-popover");
+  if (cp && !cp.classList.contains("hide") && !cp.contains(e.target) && !e.target.closest("#pill-color-btn")) {
+    cp.classList.add("hide");
+  }
+  const po = $("#pages-overflow-popover");
+  if (po && !po.classList.contains("hide") && !po.contains(e.target) && !e.target.closest("#pd-more-btn")) {
+    po.classList.add("hide");
+  }
+  const sd = $("#studio-search-dropdown");
+  if (sd && !sd.classList.contains("hide") && !e.target.closest("#studio-search-wrap")) {
+    sd.classList.add("hide");
+  }
+  const qgp = $("#queue-group-popover");
+  if (qgp && !qgp.classList.contains("hide") && !qgp.contains(e.target) && !e.target.closest("#queue-group-btn")) {
+    closeQueueGroupPopover();
   }
 });
 
-/* Global Keyboard Shortcuts (Undo / Redo / Escape / Delete) */
+document.addEventListener("fullscreenchange", () => {
+  const vp = $("#view-settings-popover");
+  if (vp && !vp.classList.contains("hide")) renderViewSettingsPopover();
+});
+
+/* Global Keyboard Shortcuts (Preview Lightbox, Ctrl+F, Ctrl+P, Undo/Redo, Delete, Escape, Pagination) */
 document.addEventListener("keydown", e => {
+  if (typeof isFolderPreviewOpen === "function" && isFolderPreviewOpen()) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeFolderFilePreview();
+      return;
+    }
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      navigateFolderPreview(-1);
+      return;
+    }
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      navigateFolderPreview(1);
+      return;
+    }
+    if (e.key === " " || e.code === "Space") {
+      const act = document.activeElement;
+      const typing = act && ((act.tagName === "INPUT" && act.type !== "checkbox") || act.tagName === "TEXTAREA" || act.isContentEditable);
+      if (!typing) {
+        e.preventDefault();
+        toggleCurrentFolderPreviewSelection();
+      }
+      return;
+    }
+    return;
+  }
+
+  if (e.key === "Escape") {
+    const modal = $("#studio-modal-backdrop");
+    if (modal && !modal.classList.contains("hide")) {
+      closeStudioModal();
+      return;
+    }
+    const qgp = $("#queue-group-popover");
+    if (qgp && !qgp.classList.contains("hide")) {
+      closeQueueGroupPopover();
+      if (!workspace.active) return;
+    }
+  }
   if (!workspace.active) return;
 
   const activeEl = document.activeElement;
@@ -346,32 +504,82 @@ document.addEventListener("keydown", e => {
     activeEl.tagName === "TEXTAREA" ||
     activeEl.isContentEditable
   );
+  const mod = e.ctrlKey || e.metaKey;
 
-  if (e.key === "Escape") {
-    closeInsertPopover();
-    closeActiveInlineEditor();
+  if (mod && workspace.format === "pdf" && e.key.toLowerCase() === "f") {
+    e.preventDefault();
+    const inp = $("#studio-search-inp");
+    if (inp) { inp.focus(); inp.select(); }
     return;
   }
 
-  // Undo / Redo shortcuts (skip inside native text inputs so standard input undo still works when editing a single field)
-  const mod = e.ctrlKey || e.metaKey;
+  if (mod && workspace.format === "pdf" && e.key.toLowerCase() === "p") {
+    e.preventDefault();
+    printWorkspaceDocument();
+    return;
+  }
+
+  if (e.key === "Escape") {
+    if (workspace.viewSettings.readMode) {
+      toggleReadMode(false);
+      return;
+    }
+    if (!$("#studio-modal-backdrop").classList.contains("hide")) {
+      closeStudioModal();
+      return;
+    }
+    closeInsertPopover();
+    closeActiveInlineEditor();
+    closeOpenCommentPopover();
+    $("#view-settings-popover")?.classList.add("hide");
+    $("#color-popover")?.classList.add("hide");
+    $("#pages-overflow-popover")?.classList.add("hide");
+    $("#studio-search-dropdown")?.classList.add("hide");
+    if (workspace.activeTool === "crop") {
+      cancelActiveCrop();
+      return;
+    }
+    if (workspace.activeTool !== "hand") {
+      workspace.pendingSignatureStamp = null;
+      setActiveStudioTool("hand");
+    }
+    return;
+  }
+
   if (mod && !isTyping) {
     const k = e.key.toLowerCase();
     if (k === "z" && !e.shiftKey) {
       e.preventDefault();
-      if (undoWorkspace()) renderWorkspace();
+      if (undoWorkspace()) {
+        if (workspace.format === "pdf") renderLeftPanel();
+        renderWorkspace();
+      }
       return;
     }
     if (k === "y" || (k === "z" && e.shiftKey)) {
       e.preventDefault();
-      if (redoWorkspace()) renderWorkspace();
+      if (redoWorkspace()) {
+        if (workspace.format === "pdf") renderLeftPanel();
+        renderWorkspace();
+      }
       return;
     }
   }
 
-  if ((e.key === "Delete" || e.key === "Backspace") && !isTyping && workspace.toolMode === "edit-text") {
+  if ((e.key === "Delete" || e.key === "Backspace") && !isTyping) {
     if (deleteSelectedTextElement()) {
       e.preventDefault();
+      return;
+    }
+  }
+
+  if (!isTyping && workspace.format === "pdf" && workspace.viewMode === "document" && !workspace.viewSettings.continuousScroll) {
+    if (e.key === "PageDown" || e.key === "ArrowRight") {
+      e.preventDefault();
+      stepDocumentPage(1);
+    } else if (e.key === "PageUp" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      stepDocumentPage(-1);
     }
   }
 });

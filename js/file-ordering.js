@@ -1,9 +1,29 @@
 /* file-ordering.js – state, adding files, ordering and rank validation */
 let files=[],pending={},insertAt=null,uid=0,custom=false,dragId=null,resultBlob=null;
+function getSelectedFiles(){return files.filter(f=>f.selected!==false)}
+function extractQueuePathMeta(rawItem,f){
+  const fromObj=rawItem&&typeof rawItem==="object"&&!(rawItem instanceof Blob);
+  const rawRel=(fromObj&&rawItem.relativePath)||f.webkitRelativePath||f._relativePath||"";
+  const normalized=String(rawRel).replace(/\\/g,"/").replace(/^\/+/,"");
+  const parts=normalized.split("/").filter(Boolean);
+  const folderName=(fromObj&&rawItem.folderName)||(parts.length>1?parts[0]:"");
+  const subfolderPath=(fromObj&&rawItem.subfolderPath)||(parts.length>1?parts.slice(0,-1).join("/"):"");
+  return{relativePath:normalized,folderName,subfolderPath};
+}
 async function addFiles(list,at){
   const errs=[];const arr=[...list];
   const add=[];
-  for(const f of arr){const d=await detect(f);add.push({id:++uid,file:f,name:f.name,size:f.size,...d});if(d.bad)errs.push(`${f.name}: ${d.bad}`)}
+  for(const rawItem of arr){
+    const isWrapped=rawItem&&typeof rawItem==="object"&&!(rawItem instanceof Blob)&&rawItem.file;
+    const f=isWrapped?rawItem.file:rawItem;
+    if(!f)continue;
+    if(typeof isSkippableSystemFile==="function"&&isSkippableSystemFile(f.name))continue;
+    const d=(isWrapped&&rawItem.detected)||await detect(f);
+    const meta=extractQueuePathMeta(rawItem,f);
+    const selected=isWrapped&&typeof rawItem.selected==="boolean"?rawItem.selected:true;
+    add.push({id:++uid,file:f,name:f.name,size:f.size,selected,...meta,...d});
+    if(d.bad)errs.push(`${f.name}: ${d.bad}`);
+  }
   const i=at==null?files.length:at;files.splice(i,0,...add);pending={};
   showErr(errs);refresh();
 }

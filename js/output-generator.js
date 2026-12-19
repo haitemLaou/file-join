@@ -1,29 +1,31 @@
 /* output-generator.js – formats, ZIP, Merge-to-Workspace transition, and final Download / Export */
 
 function formats() {
-  const k = new Set(files.map(f => f.kind));
-  const all = a => files.length && [...k].every(x => a.includes(x));
+  const activeFiles = getSelectedFiles();
+  const k = new Set(activeFiles.map(f => f.kind));
+  const all = a => activeFiles.length && [...k].every(x => a.includes(x));
   const o = [];
   if (all(["pdf", "img"])) o.push(["pdf", "PDF – merge PDFs & images"]);
   if (all(["txt", "csv"])) o.push(["txt", "Combined text file"]);
   if (all(["xls", "csv"])) o.push(["xlsx", "Excel workbook (.xlsx)"]);
   if (all(["csv"])) o.push(["csv", "Combined CSV"]);
   if (all(["docx"])) o.push(["docx", "Word document (.docx, basic merge)"]);
-  if (files.length) o.push(["zip", "ZIP archive (originals untouched)"]);
+  if (activeFiles.length) o.push(["zip", "ZIP archive (originals untouched)"]);
   return o;
 }
 
 function outExt(f) {
   if (f !== "txt") return f;
-  const e = new Set(files.map(x => x.ext));
+  const e = new Set(getSelectedFiles().map(x => x.ext));
   return e.size === 1 && ["txt", "md", "csv"].includes([...e][0]) ? [...e][0] : "txt";
 }
 
 async function mergeZip(P) {
+  const activeFiles = getSelectedFiles();
   const z = new JSZip();
-  const pad = String(files.length).length;
+  const pad = String(activeFiles.length).length;
   const zipEntries = [];
-  files.forEach((f, i) => {
+  activeFiles.forEach((f, i) => {
     const entryName = String(i + 1).padStart(pad, "0") + "_" + f.name;
     z.file(entryName, f.file);
     zipEntries.push({ name: entryName, size: f.size });
@@ -65,7 +67,8 @@ async function extractDocxPreviewBlocks(blob) {
  * without triggering an automatic download.
  */
 async function mergeIntoWorkspace() {
-  if (!files.length) return;
+  const activeFiles = getSelectedFiles();
+  if (!activeFiles.length) return;
   const fmt = $("#fmt").value;
   const ext = outExt(fmt);
   const outName = cleanName($("#fn").value, ext);
@@ -78,7 +81,7 @@ async function mergeIntoWorkspace() {
     await tick();
 
     if (fmt === "pdf") {
-      const pages = await ingestFilesAsPdfSources(files, (p, t) => updateBusy(p, t));
+      const pages = await ingestFilesAsPdfSources(activeFiles, (p, t) => updateBusy(p, t));
       workspace.pages = pages;
       hideBusy();
       enterWorkspace("pdf", outName);
@@ -180,9 +183,13 @@ async function mergeIntoWorkspace() {
 async function exportWorkspaceDocument() {
   if (!workspace.active) return;
 
-  // Commit any open inline PDF text editor first so uncommitted text isn't missed
-  const activeApply = document.querySelector(".inline-floating-bar [data-act='apply']");
-  if (activeApply) activeApply.click();
+  // Commit any open inline PDF text editor or active rich-text box before compiling
+  if (typeof commitActiveRichTextBox === "function") {
+    commitActiveRichTextBox();
+  } else {
+    const activeApply = document.querySelector(".inline-floating-bar [data-act='apply']");
+    if (activeApply) activeApply.click();
+  }
 
   const ext = workspace.format === "txt" ? outExt("txt") : workspace.format;
   const rawName = $("#ws-fn").value || workspace.filename;

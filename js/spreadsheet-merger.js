@@ -1,9 +1,10 @@
 /* spreadsheet-merger.js – XLSX/XLS/CSV merging */
 async function readWb(f){return f.kind==="csv"?XLSX.read(await decode(f),{type:"string"}):XLSX.read(await buf(f),{type:"array"})}
 async function mergeSheets(P,fmt){
+  const activeFiles=getSelectedFiles();
   const mode=$("#sm").value,wb=XLSX.utils.book_new(),used=new Set();let hdr=null,rows=[],i=0;
-  for(const f of files){
-    P(i++/files.length,f.name);const w=await readWb(f),base=f.name.replace(/\.[^.]+$/,"");
+  for(const f of activeFiles){
+    P(i++/activeFiles.length,f.name);const w=await readWb(f),base=f.name.replace(/\.[^.]+$/,"");
     for(const sn of w.SheetNames){
       if(mode==="sheets"){
         let n=(w.SheetNames.length>1?`${base}_${sn}`:base).replace(/[\\/?*\[\]:]/g,"").slice(0,31)||"Sheet",k=n,c=1;

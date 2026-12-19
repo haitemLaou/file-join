@@ -1,4 +1,4 @@
-/* pdf-text-engine.js – pdf.js rendering, text layer extraction (Line/Word/Letter), and color sampling */
+/* pdf-text-engine.js – pdf.js rendering, text extraction, outline extraction & smart form-field detection */
 let _pdfWorkerInit = false;
 let _measureCanvas = null;
 
@@ -60,13 +60,14 @@ function inferFontMeta(page, item, styles) {
 
 /**
  * Render a unified PageModel's base content (unmodified PDF page, image, or blank sheet)
- * onto an offscreen/cached canvas at the requested renderScale.
+ * onto an offscreen/cached canvas at the requested renderScale, respecting pageModel.rotation.
  */
 async function renderPageBaseCanvas(pageModel, renderScale = 1.5) {
+  const rot = ((pageModel.rotation || 0) % 360 + 360) % 360;
   const key = pageModel.kind === "pdf"
-    ? `${pageModel.sourceId}:${pageModel.originalPageIndex}:${renderScale.toFixed(2)}`
+    ? `${pageModel.sourceId}:${pageModel.originalPageIndex}:r${rot}:${renderScale.toFixed(2)}`
     : pageModel.kind === "img"
-      ? `${pageModel.sourceId}:img:${renderScale.toFixed(2)}`
+      ? `${pageModel.sourceId}:img:r${rot}:${renderScale.toFixed(2)}`
       : `blank:${Math.round(pageModel.widthPt)}x${Math.round(pageModel.heightPt)}:${renderScale.toFixed(2)}`;
 
   if (workspace.pageRenderCache.has(key)) {
@@ -87,7 +88,8 @@ async function renderPageBaseCanvas(pageModel, renderScale = 1.5) {
     const src = workspace.sources.get(pageModel.sourceId);
     if (src && src.pdfJsDoc) {
       const pdfPage = await src.pdfJsDoc.getPage(pageModel.originalPageIndex + 1);
-      const vp = pdfPage.getViewport({ scale: renderScale });
+      const totalRot = ((pdfPage.rotate || 0) + rot) % 360;
+      const vp = pdfPage.getViewport({ scale: renderScale, rotation: totalRot });
       canvas.width = Math.max(1, Math.round(vp.width));
       canvas.height = Math.max(1, Math.round(vp.height));
       await pdfPage.render({ canvasContext: ctx, viewport: vp }).promise;
@@ -96,16 +98,21 @@ async function renderPageBaseCanvas(pageModel, renderScale = 1.5) {
     const src = workspace.sources.get(pageModel.sourceId);
     if (src && src.imgBitmap) {
       const m = 24 * renderScale;
-      const availW = wPx - 2 * m;
-      const availH = hPx - 2 * m;
+      const unrotW = (rot === 90 || rot === 270) ? hPx : wPx;
+      const unrotH = (rot === 90 || rot === 270) ? wPx : hPx;
+      const availW = unrotW - 2 * m;
+      const availH = unrotH - 2 * m;
       const s = Math.min(availW / src.imgBitmap.width, availH / src.imgBitmap.height);
       const dw = src.imgBitmap.width * s;
       const dh = src.imgBitmap.height * s;
-      ctx.drawImage(src.imgBitmap, (wPx - dw) / 2, (hPx - dh) / 2, dw, dh);
+      ctx.save();
+      ctx.translate(wPx / 2, hPx / 2);
+      ctx.rotate((rot * Math.PI) / 180);
+      ctx.drawImage(src.imgBitmap, -dw / 2, -dh / 2, dw, dh);
+      ctx.restore();
     }
   }
 
-  // Keep cache bounded reasonably
   if (workspace.pageRenderCache.size > 90) {
     const firstKey = workspace.pageRenderCache.keys().next().value;
     workspace.pageRenderCache.delete(firstKey);
@@ -146,7 +153,6 @@ function sampleRegionColors(canvas, renderScale, rect) {
     bs.push(data[idx + 2]);
   };
 
-  // Sample outer perimeter ring (top & bottom rows, left & right cols)
   const stepX = Math.max(1, Math.floor(rw / 24));
   const stepY = Math.max(1, Math.floor(rh / 12));
   for (let x = 0; x < rw; x += stepX) {
@@ -169,7 +175,6 @@ function sampleRegionColors(canvas, renderScale, rect) {
   const bgB = median(bs);
   const bgColor = rgbToHex(bgR, bgG, bgB);
 
-  // Sample interior to find ink pixel furthest in color distance from bg
   let bestDist = 0;
   let inkR = bgR > 128 ? 17 : 255;
   let inkG = bgG > 128 ? 24 : 255;
@@ -198,18 +203,18 @@ function sampleRegionColors(canvas, renderScale, rect) {
     }
   }
 
-  // Only adopt sampled ink color if significantly distinct from bgColor
   const inkColor = bestDist > 1800 ? rgbToHex(inkR, inkG, inkB) : (bgR > 128 ? "#111827" : "#ffffff");
   return { bgColor, color: inkColor };
 }
 
 /**
  * Extract visual lines, words, and individual characters for a PDF page
- * in scale-1 top-left viewport coordinates (PDF points).
+ * in scale-1 top-left viewport coordinates (PDF points), accounting for pageModel.rotation.
  */
 async function extractPageTextModel(pageModel) {
   if (pageModel.kind !== "pdf" || !pageModel.sourceId) return [];
-  const cacheKey = `${pageModel.sourceId}:${pageModel.originalPageIndex}`;
+  const rot = ((pageModel.rotation || 0) % 360 + 360) % 360;
+  const cacheKey = `${pageModel.sourceId}:${pageModel.originalPageIndex}:r${rot}`;
   if (workspace.extractedTextCache.has(cacheKey)) {
     return workspace.extractedTextCache.get(cacheKey);
   }
@@ -218,26 +223,23 @@ async function extractPageTextModel(pageModel) {
   if (!src || !src.pdfJsDoc) return [];
 
   const pdfPage = await src.pdfJsDoc.getPage(pageModel.originalPageIndex + 1);
-  const vp1 = pdfPage.getViewport({ scale: 1 });
+  const totalRot = ((pdfPage.rotate || 0) + rot) % 360;
+  const vp1 = pdfPage.getViewport({ scale: 1, rotation: totalRot });
   const baseCanvas = await renderPageBaseCanvas(pageModel, 1.5);
   const textContent = await pdfPage.getTextContent();
   const styles = textContent.styles || {};
   const mCtx = getMeasureCtx();
 
-  // Map raw pdf.js items to normalized viewport scale-1 tokens
   const tokens = [];
   for (const item of textContent.items) {
     if (!item || typeof item.str !== "string" || item.str.length === 0) continue;
-    // Skip pure whitespace items unless they occupy significant width inside a line
     const tx = pdfjsLib.Util.transform(vp1.transform, item.transform);
     const fontSize = Math.max(4, Math.hypot(tx[2], tx[3]) || item.height || Math.hypot(tx[0], tx[1]) || 12);
     const angle = Math.atan2(tx[1], tx[0]);
     const baselineX = tx[4];
     const baselineY = tx[5];
 
-    // Ignore rotated vertical watermark fragments for horizontal clustering unless handled cleanly
-    const isHorizontal = Math.abs(angle) < 0.35;
-    if (!isHorizontal) continue;
+    if (Math.abs(angle) >= 0.35) continue;
 
     const width = Math.max(
       item.width || 0,
@@ -259,14 +261,12 @@ async function extractPageTextModel(pageModel) {
     });
   }
 
-  // Sort top-to-bottom, then left-to-right
   tokens.sort((a, b) => {
     const dy = a.baselineY - b.baselineY;
     if (Math.abs(dy) > 2.5) return dy;
     return a.x - b.x;
   });
 
-  // Group tokens into visual lines (respecting column gaps!)
   const rawLines = [];
   for (const tok of tokens) {
     if (!tok.str.trim() && tok.w < 1) continue;
@@ -279,7 +279,6 @@ async function extractPageTextModel(pageModel) {
       }
       if (Math.abs(tok.fontSize - ln.fontSize) > Math.max(4, ln.fontSize * 0.45)) continue;
       const gap = tok.x - ln.endX;
-      // Same line if overlapping slightly or within ~1.6em horizontal gap
       if (gap >= -ln.fontSize * 0.6 && gap <= Math.max(14, ln.fontSize * 1.65)) {
         targetLine = ln;
         break;
@@ -308,7 +307,6 @@ async function extractPageTextModel(pageModel) {
     }
   }
 
-  // Convert each clustered line into full Line + Chars + Words model
   const lines = [];
   rawLines.forEach((ln, lineIdx) => {
     ln.tokens.sort((a, b) => a.x - b.x);
@@ -339,7 +337,6 @@ async function extractPageTextModel(pageModel) {
         }
       }
 
-      // Compute proportional character boxes across tok.w
       mCtx.font = buildCssFont(tok.fontFamily, tok.fontSize, tok.bold, tok.italic);
       const cum = [0];
       for (let c = 1; c <= tok.str.length; c++) {
@@ -358,17 +355,15 @@ async function extractPageTextModel(pageModel) {
           y: tok.y,
           w: cw,
           h: tok.h,
-          baselineY: tok.baselineY,
+          baselineY: ln.baselineY,
           fontSize: tok.fontSize
         });
         fullText += tok.str[c];
       }
     }
 
-    const trimmed = fullText.trim();
-    if (!trimmed) return;
+    if (!fullText.trim()) return;
 
-    // Trim leading/trailing pure space chars from bounds
     let firstNonSpace = 0;
     while (firstNonSpace < chars.length && chars[firstNonSpace].char === " ") firstNonSpace++;
     let lastNonSpace = chars.length - 1;
@@ -385,7 +380,6 @@ async function extractPageTextModel(pageModel) {
     const lineW = Math.max(4, lineEndX - lineX);
     const lineH = Math.max(6, ln.bottomY - ln.y);
 
-    // Tokenize words with exact character-derived boxes
     const words = [];
     let curWord = null;
     activeChars.forEach((ch, idx) => {
@@ -451,4 +445,197 @@ async function extractPageTextModel(pageModel) {
 
   workspace.extractedTextCache.set(cacheKey, lines);
   return lines;
+}
+
+/**
+ * Smart Form / Table Writable Field Detection for E-Sign mode.
+ * Finds blank form lines, underscore runs, label prompts, and empty table cells.
+ */
+async function detectWritableFormFields(pageModel) {
+  if (pageModel.kind !== "pdf" || !pageModel.sourceId) return [];
+  const rot = ((pageModel.rotation || 0) % 360 + 360) % 360;
+  const cacheKey = `${pageModel.sourceId}:${pageModel.originalPageIndex}:r${rot}`;
+  if (workspace.detectedFormFieldsCache.has(cacheKey)) {
+    return workspace.detectedFormFieldsCache.get(cacheKey);
+  }
+
+  const src = workspace.sources.get(pageModel.sourceId);
+  if (!src || !src.pdfJsDoc) return [];
+
+  const fields = [];
+  const lines = await extractPageTextModel(pageModel);
+
+  const intersectsText = (rx, ry, rw, rh) => {
+    for (const ln of lines) {
+      if (/^_+$/.test(ln.text.trim())) continue;
+      const ox = Math.max(0, Math.min(rx + rw, ln.x + ln.w) - Math.max(rx, ln.x));
+      const oy = Math.max(0, Math.min(ry + rh, ln.y + ln.h) - Math.max(ry, ln.y));
+      if (ox > 4 && oy > 3) return true;
+    }
+    return false;
+  };
+
+  // 1. Detect underscore blanks & trailing colon prompts in text layer
+  for (const ln of lines) {
+    const trimmed = ln.text.trim();
+    if (/^_{3,}$/.test(trimmed)) {
+      fields.push({
+        x: ln.x,
+        y: Math.max(2, ln.baselineY - 15),
+        w: Math.max(48, ln.w),
+        h: 18
+      });
+      continue;
+    }
+    if (trimmed.endsWith(":") && ln.x + ln.w + 90 < pageModel.widthPt) {
+      const fx = ln.x + ln.w + 8;
+      const fy = Math.max(2, ln.y - 2);
+      const fw = Math.min(160, pageModel.widthPt - fx - 24);
+      const fh = Math.max(18, ln.h + 4);
+      if (fw >= 44 && !intersectsText(fx, fy, fw, fh)) {
+        fields.push({ x: fx, y: fy, w: fw, h: fh });
+      }
+    }
+  }
+
+  // 2. Inspect vector rules & rectangles via PDF.js OperatorList
+  try {
+    const pdfPage = await src.pdfJsDoc.getPage(pageModel.originalPageIndex + 1);
+    const totalRot = ((pdfPage.rotate || 0) + rot) % 360;
+    const vp1 = pdfPage.getViewport({ scale: 1, rotation: totalRot });
+    const opList = await pdfPage.getOperatorList();
+    const OPS = pdfjsLib.OPS;
+    const ctmStack = [];
+    let ctm = vp1.transform.slice();
+
+    const xf = (x, y) => [
+      ctm[0] * x + ctm[2] * y + ctm[4],
+      ctm[1] * x + ctm[3] * y + ctm[5]
+    ];
+
+    for (let i = 0; i < opList.fnArray.length; i++) {
+      const fn = opList.fnArray[i];
+      const args = opList.argsArray[i];
+      if (fn === OPS.save) {
+        ctmStack.push(ctm.slice());
+      } else if (fn === OPS.restore) {
+        if (ctmStack.length) ctm = ctmStack.pop();
+      } else if (fn === OPS.transform && Array.isArray(args)) {
+        ctm = pdfjsLib.Util.transform(ctm, args);
+      } else if (fn === OPS.constructPath && Array.isArray(args)) {
+        const ops = args[0] || [];
+        const coords = args[1] || [];
+        let ci = 0;
+        let curX = 0, curY = 0;
+        for (const op of ops) {
+          if (op === OPS.moveTo) {
+            curX = coords[ci++]; curY = coords[ci++];
+          } else if (op === OPS.lineTo) {
+            const nx = coords[ci++]; const ny = coords[ci++];
+            const [x1, y1] = xf(curX, curY);
+            const [x2, y2] = xf(nx, ny);
+            const dx = Math.abs(x2 - x1);
+            const dy = Math.abs(y2 - y1);
+            if (dy < 2.2 && dx >= 42 && dx < pageModel.widthPt * 0.85) {
+              const rx = Math.min(x1, x2);
+              const ry = Math.max(2, Math.min(y1, y2) - 17);
+              if (!intersectsText(rx + 2, ry + 2, dx - 4, 14)) {
+                fields.push({ x: rx, y: ry, w: dx, h: 18 });
+              }
+            }
+            curX = nx; curY = ny;
+          } else if (op === OPS.curveTo) {
+            ci += 4; curX = coords[ci++]; curY = coords[ci++];
+          } else if (op === OPS.curveTo2 || op === OPS.curveTo3) {
+            ci += 2; curX = coords[ci++]; curY = coords[ci++];
+          } else if (op === OPS.rectangle) {
+            const rx0 = coords[ci++], ry0 = coords[ci++], rw0 = coords[ci++], rh0 = coords[ci++];
+            const [ax, ay] = xf(rx0, ry0);
+            const [bx, by] = xf(rx0 + rw0, ry0 + rh0);
+            const rx = Math.min(ax, bx);
+            const ry = Math.min(ay, by);
+            const rw = Math.abs(bx - ax);
+            const rh = Math.abs(by - ay);
+            if (rw >= 32 && rw <= pageModel.widthPt * 0.85 && rh >= 13 && rh <= 46) {
+              if (!intersectsText(rx + 3, ry + 3, rw - 6, rh - 6)) {
+                fields.push({ x: rx + 2, y: ry + 2, w: rw - 4, h: rh - 4 });
+              }
+            }
+          }
+        }
+      }
+      if (fields.length > 80) break;
+    }
+  } catch {}
+
+  // Deduplicate overlapping fields
+  const deduped = [];
+  for (const f of fields) {
+    const cx = clamp(f.x, 2, pageModel.widthPt - 20);
+    const cy = clamp(f.y, 2, pageModel.heightPt - 14);
+    const cw = clamp(f.w, 28, pageModel.widthPt - cx - 2);
+    const ch = clamp(f.h, 14, 48);
+    const dup = deduped.some(d =>
+      Math.abs(d.x - cx) < 12 && Math.abs(d.y - cy) < 10 && Math.abs(d.w - cw) < 25
+    );
+    if (!dup) deduped.push({ x: cx, y: cy, w: cw, h: ch });
+  }
+
+  workspace.detectedFormFieldsCache.set(cacheKey, deduped);
+  return deduped;
+}
+
+/**
+ * Extract PDF Bookmarks / Outline via PDF.js getOutline() and map to current workspace pages.
+ */
+async function extractWorkspaceOutlines() {
+  const result = [];
+  for (const src of workspace.sources.values()) {
+    if (src.kind !== "pdf" || !src.pdfJsDoc) continue;
+    let outline = null;
+    try {
+      outline = await src.pdfJsDoc.getOutline();
+    } catch { outline = null; }
+    if (!outline || !outline.length) continue;
+
+    const resolveItem = async (item, depth = 0) => {
+      let pageId = null;
+      let pageNum = null;
+      try {
+        let dest = item.dest;
+        if (typeof dest === "string") {
+          dest = await src.pdfJsDoc.getDestination(dest);
+        }
+        if (Array.isArray(dest) && dest[0]) {
+          const origIdx = await src.pdfJsDoc.getPageIndex(dest[0]);
+          const foundIdx = workspace.pages.findIndex(
+            p => p.sourceId === src.id && p.originalPageIndex === origIdx
+          );
+          if (foundIdx >= 0) {
+            pageId = workspace.pages[foundIdx].id;
+            pageNum = foundIdx + 1;
+          }
+        }
+      } catch {}
+
+      const children = [];
+      if (Array.isArray(item.items) && item.items.length) {
+        for (const ch of item.items) {
+          children.push(await resolveItem(ch, depth + 1));
+        }
+      }
+      return {
+        title: item.title || "Untitled Bookmark",
+        pageId,
+        pageNum,
+        depth,
+        children
+      };
+    };
+
+    for (const rootItem of outline) {
+      result.push(await resolveItem(rootItem, 0));
+    }
+  }
+  return result;
 }
