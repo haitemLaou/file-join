@@ -195,49 +195,49 @@ function openHeaderFooterModal() {
   };
 
   openStudioModal(
-    "Header & Footer",
+    t("edit.hfModalTitle"),
     `
       <div class="row" style="gap:6px">
-        <span class="sub" style="font-weight:600">Insert token into last focused field:</span>
+        <span class="sub" style="font-weight:600">${esc(t("edit.hfTokenHint"))}</span>
         <button type="button" class="btn-outline btn-xs hf-tok" data-tok="{{page}}">{{page}}</button>
         <button type="button" class="btn-outline btn-xs hf-tok" data-tok="{{total}}">{{total}}</button>
         <button type="button" class="btn-outline btn-xs hf-tok" data-tok="{{date}}">{{date}}</button>
         <button type="button" class="btn-outline btn-xs hf-tok" data-tok="{{filename}}">{{filename}}</button>
       </div>
-      <div class="lp-section-label">Header Text</div>
+      <div class="lp-section-label">${esc(t("edit.hfHeaderText"))}</div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
-        <div><label>Left</label><input type="text" class="hf-inp" id="hf-hl" value="${esc(cur.headerLeft)}"></div>
-        <div><label>Center</label><input type="text" class="hf-inp" id="hf-hc" value="${esc(cur.headerCenter)}"></div>
-        <div><label>Right</label><input type="text" class="hf-inp" id="hf-hr" value="${esc(cur.headerRight)}"></div>
+        <div><label>${esc(t("edit.hfLeft"))}</label><input type="text" class="hf-inp" id="hf-hl" value="${esc(cur.headerLeft)}" dir="auto"></div>
+        <div><label>${esc(t("edit.hfCenter"))}</label><input type="text" class="hf-inp" id="hf-hc" value="${esc(cur.headerCenter)}" dir="auto"></div>
+        <div><label>${esc(t("edit.hfRight"))}</label><input type="text" class="hf-inp" id="hf-hr" value="${esc(cur.headerRight)}" dir="auto"></div>
       </div>
-      <div class="lp-section-label">Footer Text</div>
+      <div class="lp-section-label">${esc(t("edit.hfFooterText"))}</div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
-        <div><label>Left</label><input type="text" class="hf-inp" id="hf-fl" value="${esc(cur.footerLeft)}"></div>
-        <div><label>Center</label><input type="text" class="hf-inp" id="hf-fc" value="${esc(cur.footerCenter)}"></div>
-        <div><label>Right</label><input type="text" class="hf-inp" id="hf-fr" value="${esc(cur.footerRight)}"></div>
+        <div><label>${esc(t("edit.hfLeft"))}</label><input type="text" class="hf-inp" id="hf-fl" value="${esc(cur.footerLeft)}" dir="auto"></div>
+        <div><label>${esc(t("edit.hfCenter"))}</label><input type="text" class="hf-inp" id="hf-fc" value="${esc(cur.footerCenter)}" dir="auto"></div>
+        <div><label>${esc(t("edit.hfRight"))}</label><input type="text" class="hf-inp" id="hf-fr" value="${esc(cur.footerRight)}" dir="auto"></div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px">
         <div>
-          <label>Font</label>
+          <label>${esc(t("edit.hfFont"))}</label>
           <select id="hf-font">
             <option value="Helvetica" ${cur.fontFamily === "Helvetica" ? "selected" : ""}>Helvetica</option>
             <option value="Times" ${cur.fontFamily === "Times" ? "selected" : ""}>Times</option>
             <option value="Courier" ${cur.fontFamily === "Courier" ? "selected" : ""}>Courier</option>
           </select>
         </div>
-        <div><label>Size (pt)</label><input type="number" id="hf-size" min="7" max="24" value="${cur.fontSize}"></div>
-        <div><label>Margin (pt)</label><input type="number" id="hf-margin" min="10" max="72" value="${cur.margin}"></div>
-        <div><label>Color</label><input type="color" id="hf-color" value="${cur.color}" style="width:100%;height:34px;border:1px solid var(--border);border-radius:8px;padding:2px"></div>
+        <div><label>${esc(t("edit.hfSizePt"))}</label><input type="number" id="hf-size" min="7" max="24" value="${cur.fontSize}"></div>
+        <div><label>${esc(t("edit.hfMarginPt"))}</label><input type="number" id="hf-margin" min="10" max="72" value="${cur.margin}"></div>
+        <div><label>${esc(t("edit.hfColor"))}</label><input type="color" id="hf-color" value="${cur.color}" style="width:100%;height:34px;border:1px solid var(--border);border-radius:8px;padding:2px"></div>
       </div>
       <div class="field" style="margin:0">
-        <label for="hf-range">Page range (e.g. all, 1-3, 5)</label>
-        <input type="text" id="hf-range" value="${esc(cur.pageRange || "all")}">
+        <label for="hf-range">${esc(t("edit.hfPageRange"))}</label>
+        <input type="text" id="hf-range" value="${esc(cur.pageRange || "all")}" dir="ltr">
       </div>
     `,
     `
-      ${workspace.documentSettings.headerFooter ? `<button type="button" class="btn-danger-ghost" id="hf-remove">Remove</button>` : ""}
-      <button type="button" class="btn-outline" id="hf-cancel">Cancel</button>
-      <button type="button" class="btn-blue" id="hf-apply">Apply Header &amp; Footer</button>
+      ${workspace.documentSettings.headerFooter ? `<button type="button" class="btn-danger-ghost" id="hf-remove">${esc(t("confirm.remove"))}</button>` : ""}
+      <button type="button" class="btn-outline" id="hf-cancel">${esc(t("edit.cancel"))}</button>
+      <button type="button" class="btn-blue" id="hf-apply">${esc(t("edit.hfApply"))}</button>
     `
   );
 
@@ -258,10 +258,10 @@ function openHeaderFooterModal() {
   if (remBtn) {
     remBtn.onclick = async () => {
       const ok = await showConfirmDialog({
-        title: "Remove header & footer?",
-        message: "Header and footer text will be removed from all pages. You can still restore it with Undo (Ctrl+Z).",
-        confirmText: "Remove",
-        cancelText: "Cancel",
+        title: t("confirm.removeHfTitle"),
+        message: t("confirm.removeHfMsg"),
+        confirmText: t("confirm.remove"),
+        cancelText: t("confirm.cancel"),
         variant: "danger",
         icon: "trash-2"
       });
@@ -271,7 +271,7 @@ function openHeaderFooterModal() {
       closeStudioModal();
       updateHistoryButtons();
       refreshAllDocOverlays();
-      showWorkspaceUndoToast("Header & footer removed");
+      showWorkspaceUndoToast(t("toasts.hfRemoved"));
     };
   }
   $("#hf-apply").onclick = () => {
@@ -294,7 +294,7 @@ function openHeaderFooterModal() {
     closeStudioModal();
     updateHistoryButtons();
     refreshAllDocOverlays();
-    toast(hasAny ? "Applied header & footer" : "Header & footer cleared");
+    toast(hasAny ? t("toasts.hfApplied") : t("toasts.hfCleared"));
   };
 }
 
@@ -302,9 +302,10 @@ function openHeaderFooterModal() {
    Watermark Modal
    ========================================================= */
 function openWatermarkModal() {
+  const defaultWmText = t("edit.wmDefaultText");
   const cur = workspace.documentSettings.watermark || {
     mode: "text",
-    text: "CONFIDENTIAL",
+    text: defaultWmText,
     imageDataUrl: null,
     imageType: "png",
     imageScale: 42,
@@ -320,68 +321,68 @@ function openWatermarkModal() {
   let tempImgType = cur.imageType || "png";
 
   openStudioModal(
-    "Add Watermark",
+    t("edit.wmModalTitle"),
     `
       <div class="segmented" id="wm-mode-seg" style="align-self:flex-start">
-        <button type="button" class="seg-btn ${cur.mode === "text" ? "active" : ""}" data-wmmode="text">Text Watermark</button>
-        <button type="button" class="seg-btn ${cur.mode === "image" ? "active" : ""}" data-wmmode="image">Image Watermark</button>
+        <button type="button" class="seg-btn ${cur.mode === "text" ? "active" : ""}" data-wmmode="text">${esc(t("edit.wmTextMode"))}</button>
+        <button type="button" class="seg-btn ${cur.mode === "image" ? "active" : ""}" data-wmmode="image">${esc(t("edit.wmImageMode"))}</button>
       </div>
       <div id="wm-text-fields" class="${cur.mode === "image" ? "hide" : ""}">
         <div class="field">
-          <label for="wm-text">Watermark text</label>
-          <input type="text" id="wm-text" value="${esc(cur.text || "CONFIDENTIAL")}">
+          <label for="wm-text">${esc(t("edit.wmTextLabel"))}</label>
+          <input type="text" id="wm-text" value="${esc(cur.text || defaultWmText)}" dir="auto">
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
-          <div><label>Size (pt)</label><input type="number" id="wm-size" min="16" max="140" value="${cur.fontSize || 52}"></div>
+          <div><label>${esc(t("edit.hfSizePt"))}</label><input type="number" id="wm-size" min="16" max="140" value="${cur.fontSize || 52}"></div>
           <div>
-            <label>Font</label>
+            <label>${esc(t("edit.hfFont"))}</label>
             <select id="wm-font">
               <option value="Helvetica" ${cur.fontFamily === "Helvetica" ? "selected" : ""}>Helvetica</option>
               <option value="Times" ${cur.fontFamily === "Times" ? "selected" : ""}>Times</option>
               <option value="Courier" ${cur.fontFamily === "Courier" ? "selected" : ""}>Courier</option>
             </select>
           </div>
-          <div><label>Color</label><input type="color" id="wm-color" value="${cur.color || "#DC2626"}" style="width:100%;height:34px;border:1px solid var(--border);border-radius:8px;padding:2px"></div>
+          <div><label>${esc(t("edit.hfColor"))}</label><input type="color" id="wm-color" value="${cur.color || "#DC2626"}" style="width:100%;height:34px;border:1px solid var(--border);border-radius:8px;padding:2px"></div>
         </div>
       </div>
       <div id="wm-img-fields" class="${cur.mode === "image" ? "" : "hide"}">
         <div class="row">
-          <button type="button" class="btn-outline btn-sm" id="wm-pick-img">${iconSvg("upload", 14)} Choose PNG / JPG</button>
-          <span class="sub" id="wm-img-status">${tempImgUrl ? "Image loaded" : "No image selected"}</span>
+          <button type="button" class="btn-outline btn-sm" id="wm-pick-img">${iconSvg("upload", 14)} ${esc(t("edit.wmChooseImg"))}</button>
+          <span class="sub" id="wm-img-status">${esc(tempImgUrl ? t("edit.wmImgLoaded") : t("edit.wmNoImg"))}</span>
         </div>
         <div class="field" style="margin-top:8px">
-          <label>Image width (% of page): <span id="wm-imgscale-lbl">${cur.imageScale || 42}%</span></label>
+          <label>${esc(t("edit.wmImgWidth"))} <span id="wm-imgscale-lbl">${cur.imageScale || 42}%</span></label>
           <input type="range" id="wm-imgscale" min="12" max="90" value="${cur.imageScale || 42}" style="width:100%">
         </div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
         <div>
-          <label>Opacity: <span id="wm-op-lbl">${Math.round((cur.opacity || 0.25) * 100)}%</span></label>
+          <label>${esc(t("edit.wmOpacity"))} <span id="wm-op-lbl">${Math.round((cur.opacity || 0.25) * 100)}%</span></label>
           <input type="range" id="wm-opacity" min="5" max="100" value="${Math.round((cur.opacity || 0.25) * 100)}" style="width:100%">
         </div>
         <div>
-          <label>Rotation angle: <span id="wm-ang-lbl">${cur.angle ?? -35}°</span></label>
+          <label>${esc(t("edit.wmAngle"))} <span id="wm-ang-lbl">${cur.angle ?? -35}°</span></label>
           <input type="range" id="wm-angle" min="-45" max="45" value="${cur.angle ?? -35}" style="width:100%">
         </div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
         <div>
-          <label>Placement</label>
+          <label>${esc(t("edit.wmPlacement"))}</label>
           <select id="wm-place">
-            <option value="center" ${cur.placement !== "tile" ? "selected" : ""}>Centered</option>
-            <option value="tile" ${cur.placement === "tile" ? "selected" : ""}>Tiled across page</option>
+            <option value="center" ${cur.placement !== "tile" ? "selected" : ""}>${esc(t("edit.wmCentered"))}</option>
+            <option value="tile" ${cur.placement === "tile" ? "selected" : ""}>${esc(t("edit.wmTiled"))}</option>
           </select>
         </div>
         <div>
-          <label>Page range</label>
-          <input type="text" id="wm-range" value="${esc(cur.pageRange || "all")}" placeholder="all, 1-3, 5">
+          <label>${esc(t("edit.wmPageRange"))}</label>
+          <input type="text" id="wm-range" value="${esc(cur.pageRange || "all")}" placeholder="all, 1-3, 5" dir="ltr">
         </div>
       </div>
     `,
     `
-      ${workspace.documentSettings.watermark ? `<button type="button" class="btn-danger-ghost" id="wm-remove">Remove</button>` : ""}
-      <button type="button" class="btn-outline" id="wm-cancel">Cancel</button>
-      <button type="button" class="btn-blue" id="wm-apply">Apply Watermark</button>
+      ${workspace.documentSettings.watermark ? `<button type="button" class="btn-danger-ghost" id="wm-remove">${esc(t("confirm.remove"))}</button>` : ""}
+      <button type="button" class="btn-outline" id="wm-cancel">${esc(t("edit.cancel"))}</button>
+      <button type="button" class="btn-blue" id="wm-apply">${esc(t("edit.wmApply"))}</button>
     `
   );
 
@@ -417,10 +418,10 @@ function openWatermarkModal() {
   if (remBtn) {
     remBtn.onclick = async () => {
       const ok = await showConfirmDialog({
-        title: "Remove watermark?",
-        message: "The watermark overlay will be removed from the document. You can still restore it with Undo (Ctrl+Z).",
-        confirmText: "Remove",
-        cancelText: "Cancel",
+        title: t("confirm.removeWmTitle"),
+        message: t("confirm.removeWmMsg"),
+        confirmText: t("confirm.remove"),
+        cancelText: t("confirm.cancel"),
         variant: "danger",
         icon: "trash-2"
       });
@@ -430,18 +431,18 @@ function openWatermarkModal() {
       closeStudioModal();
       updateHistoryButtons();
       refreshAllDocOverlays();
-      showWorkspaceUndoToast("Watermark removed");
+      showWorkspaceUndoToast(t("toasts.wmRemoved"));
     };
   }
   $("#wm-apply").onclick = () => {
     if (mode === "image" && !tempImgUrl) {
-      toast("Please upload a watermark image first", "err");
+      toast(t("toasts.wmPickImgFirst"), "err");
       return;
     }
     pushHistory();
     workspace.documentSettings.watermark = {
       mode,
-      text: $("#wm-text").value || "CONFIDENTIAL",
+      text: $("#wm-text").value || t("edit.wmDefaultText"),
       imageDataUrl: tempImgUrl,
       imageType: tempImgType,
       imageScale: clamp(Number($("#wm-imgscale").value) || 42, 10, 95),
@@ -456,7 +457,7 @@ function openWatermarkModal() {
     closeStudioModal();
     updateHistoryButtons();
     refreshAllDocOverlays();
-    toast("Watermark applied");
+    toast(t("toasts.wmApplied"));
   };
 }
 
@@ -468,38 +469,38 @@ function openProtectModal() {
   const flatten = !!workspace.documentSettings.flattenOnExport;
 
   openStudioModal(
-    "Protect & Document Properties",
+    t("edit.protModalTitle"),
     `
-      <div class="lp-section-label">Visual &amp; Content Protection</div>
+      <div class="lp-section-label">${esc(t("edit.protVisualSection"))}</div>
       <div class="row" style="justify-content:space-between;padding:8px 10px;border:1px solid var(--border);border-radius:10px">
         <div>
-          <div class="pop-item-title">Watermark Overlay</div>
-          <div class="pop-item-sub">${workspace.documentSettings.watermark ? "Active watermark configured" : "No watermark active"}</div>
+          <div class="pop-item-title">${esc(t("edit.protWatermarkOverlay"))}</div>
+          <div class="pop-item-sub">${esc(workspace.documentSettings.watermark ? t("edit.protWmActive") : t("edit.protWmNone"))}</div>
         </div>
-        <button type="button" class="btn-outline btn-sm" id="prot-open-wm">Configure</button>
+        <button type="button" class="btn-outline btn-sm" id="prot-open-wm">${esc(t("edit.protConfigure"))}</button>
       </div>
       <label class="vp-toggle-row" style="border:1px solid var(--border);border-radius:10px;padding:10px">
         <div>
-          <div class="pop-item-title">Flatten &amp; Lock on Export</div>
-          <div class="pop-item-sub">Bakes text, edits, redactions &amp; signatures into locked page layers so elements cannot be moved or extracted.</div>
+          <div class="pop-item-title">${esc(t("edit.protFlattenTitle"))}</div>
+          <div class="pop-item-sub">${esc(t("edit.protFlattenSub"))}</div>
         </div>
         <input type="checkbox" id="prot-flatten" ${flatten ? "checked" : ""}>
       </label>
-      <div class="lp-section-label">Document Metadata</div>
+      <div class="lp-section-label">${esc(t("edit.protMetadataSection"))}</div>
       <label class="vp-toggle-row" style="padding:2px 0">
-        <span>Strip original PDF metadata (Creator / Producer)</span>
+        <span>${esc(t("edit.protStripMeta"))}</span>
         <input type="checkbox" id="prot-strip" ${md.stripExisting ? "checked" : ""}>
       </label>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-        <div><label>Title</label><input type="text" id="prot-title" value="${esc(md.title || "")}"></div>
-        <div><label>Author</label><input type="text" id="prot-author" value="${esc(md.author || "")}"></div>
-        <div><label>Subject</label><input type="text" id="prot-subject" value="${esc(md.subject || "")}"></div>
-        <div><label>Keywords</label><input type="text" id="prot-keywords" value="${esc(md.keywords || "")}"></div>
+        <div><label>${esc(t("edit.protTitle"))}</label><input type="text" id="prot-title" value="${esc(md.title || "")}" dir="auto"></div>
+        <div><label>${esc(t("edit.protAuthor"))}</label><input type="text" id="prot-author" value="${esc(md.author || "")}" dir="auto"></div>
+        <div><label>${esc(t("edit.protSubject"))}</label><input type="text" id="prot-subject" value="${esc(md.subject || "")}" dir="auto"></div>
+        <div><label>${esc(t("edit.protKeywords"))}</label><input type="text" id="prot-keywords" value="${esc(md.keywords || "")}" dir="auto"></div>
       </div>
     `,
     `
-      <button type="button" class="btn-outline" id="prot-cancel">Cancel</button>
-      <button type="button" class="btn-blue" id="prot-save">Save Protection Settings</button>
+      <button type="button" class="btn-outline" id="prot-cancel">${esc(t("edit.cancel"))}</button>
+      <button type="button" class="btn-blue" id="prot-save">${esc(t("edit.protSave"))}</button>
     `
   );
 
@@ -517,7 +518,7 @@ function openProtectModal() {
     };
     closeStudioModal();
     updateHistoryButtons();
-    toast("Updated protection & metadata settings");
+    toast(t("toasts.protUpdated"));
   };
 }
 
@@ -526,28 +527,28 @@ function openProtectModal() {
    ========================================================= */
 async function openCompressModal() {
   if (!workspace.pages.length) {
-    toast("No pages to compress", "err");
+    toast(t("toasts.noPagesCompress"), "err");
     return;
   }
 
   const presets = {
-    low: { label: "Low Compression (High Quality)", dpi: 150, quality: 0.88, desc: "150 DPI · Crisp readability" },
-    medium: { label: "Medium Compression (Recommended)", dpi: 110, quality: 0.72, desc: "110 DPI · Balanced size & clarity" },
-    high: { label: "High Compression (Smallest File)", dpi: 80, quality: 0.50, desc: "80 DPI · Maximum size reduction" }
+    low: { label: t("edit.cmpLowLabel"), dpi: 150, quality: 0.88, desc: t("edit.cmpLowDesc") },
+    medium: { label: t("edit.cmpMedLabel"), dpi: 110, quality: 0.72, desc: t("edit.cmpMedDesc") },
+    high: { label: t("edit.cmpHighLabel"), dpi: 80, quality: 0.50, desc: t("edit.cmpHighDesc") }
   };
 
   openStudioModal(
-    "Compress PDF (Client-Side)",
+    t("edit.cmpModalTitle"),
     `
-      <div class="sub">Re-renders pages at optimized DPI &amp; JPEG quality via PDF.js and rebuilds cleanly with pdf-lib.</div>
+      <div class="sub">${esc(t("edit.cmpDesc"))}</div>
       <div class="lp-list" id="cmp-presets">
         ${Object.entries(presets).map(([k, p]) => `
           <label class="convert-card ${k === "medium" ? "selected" : ""}" data-preset="${k}">
             <div class="convert-card-head">
               <input type="radio" name="cmp-lvl" value="${k}" ${k === "medium" ? "checked" : ""}>
               <div>
-                <div class="pop-item-title">${p.label}</div>
-                <div class="pop-item-sub">${p.desc}</div>
+                <div class="pop-item-title">${esc(p.label)}</div>
+                <div class="pop-item-sub">${esc(p.desc)}</div>
               </div>
             </div>
           </label>
@@ -555,20 +556,20 @@ async function openCompressModal() {
       </div>
       <div style="background:var(--surface-sub);border:1px solid var(--border);border-radius:10px;padding:12px;display:flex;justify-content:space-between;align-items:center">
         <div>
-          <div class="sub">Current estimated size</div>
-          <div style="font-weight:700;font-size:15px" id="cmp-before">Calculating…</div>
+          <div class="sub">${esc(t("edit.cmpBefore"))}</div>
+          <div style="font-weight:700;font-size:15px" id="cmp-before">${esc(t("edit.cmpCalculating"))}</div>
         </div>
-        <div style="font-size:18px;color:var(--muted)">→</div>
-        <div style="text-align:right">
-          <div class="sub">Estimated compressed</div>
-          <div style="font-weight:700;font-size:15px;color:var(--ok)" id="cmp-after">Calculating…</div>
+        <div class="rtl-flip-ico" style="font-size:18px;color:var(--muted)">→</div>
+        <div style="text-align:end">
+          <div class="sub">${esc(t("edit.cmpAfter"))}</div>
+          <div style="font-weight:700;font-size:15px;color:var(--ok)" id="cmp-after">${esc(t("edit.cmpCalculating"))}</div>
         </div>
       </div>
     `,
     `
-      <button type="button" class="btn-outline" id="cmp-cancel">Cancel</button>
-      <button type="button" class="btn-outline" id="cmp-apply-ws">Apply to Workspace</button>
-      <button type="button" class="btn-primary" id="cmp-download">Download Compressed</button>
+      <button type="button" class="btn-outline" id="cmp-cancel">${esc(t("edit.cancel"))}</button>
+      <button type="button" class="btn-outline" id="cmp-apply-ws">${esc(t("edit.cmpApplyWs"))}</button>
+      <button type="button" class="btn-primary" id="cmp-download">${esc(t("edit.cmpDownload"))}</button>
     `
   );
 
@@ -594,8 +595,8 @@ async function openCompressModal() {
         $("#cmp-after").textContent = `${fmtSize(estTotal)}${pct > 0 ? ` (-${pct}%)` : ""}`;
       }
     } catch {
-      if ($("#cmp-before")) $("#cmp-before").textContent = "Ready";
-      if ($("#cmp-after")) $("#cmp-after").textContent = "Varies by content";
+      if ($("#cmp-before")) $("#cmp-before").textContent = t("edit.cmpReady");
+      if ($("#cmp-after")) $("#cmp-after").textContent = t("edit.cmpVaries");
     }
   };
 
@@ -616,7 +617,7 @@ async function openCompressModal() {
     const { PDFDocument } = PDFLib;
     const doc = await PDFDocument.create();
     for (let i = 0; i < workspace.pages.length; i++) {
-      updateBusy(i / workspace.pages.length, `Compressing page ${i + 1} of ${workspace.pages.length}`);
+      updateBusy(i / workspace.pages.length, t("workspace.busyCompressingPage", { cur: i + 1, total: workspace.pages.length }));
       await tick();
       const pg = workspace.pages[i];
       const eff = getEffectivePageSize(pg);
@@ -632,23 +633,23 @@ async function openCompressModal() {
   $("#cmp-cancel").onclick = closeStudioModal;
   $("#cmp-download").onclick = async () => {
     closeStudioModal();
-    showBusy("Compressing PDF…", "Rendering optimized pages", 0);
+    showBusy(t("workspace.busyCompressingPdfTitle"), t("workspace.busyCompressingSub"), 0);
     try {
       const bytes = await buildCompressedPdfBytes();
       const outName = cleanName(($("#ws-fn").value || workspace.filename).replace(/\.pdf$/i, "") + "_compressed", "pdf");
       const blob = new Blob([bytes], { type: "application/pdf" });
       hideBusy();
       await triggerDownload(outName, blob);
-      toast(`Downloaded ${outName} (${fmtSize(blob.size)})`);
+      toast(t("toasts.downloadedFile", { name: outName, size: fmtSize(blob.size) }));
     } catch (err) {
       hideBusy();
-      toast(`Compression failed: ${err.message || err}`, "err");
+      toast(t("toasts.compFailed", { err: err.message || err }), "err");
     }
   };
 
   $("#cmp-apply-ws").onclick = async () => {
     closeStudioModal();
-    showBusy("Applying compression…", "Updating workspace pages", 0);
+    showBusy(t("workspace.busyApplyingCompTitle"), t("workspace.busyUpdatingPagesSub"), 0);
     try {
       const bytes = await buildCompressedPdfBytes();
       const fakeFile = new File([bytes], workspace.filename || "compressed.pdf", { type: "application/pdf" });
@@ -661,10 +662,10 @@ async function openCompressModal() {
       updateHistoryButtons();
       hideBusy();
       await renderWorkspace();
-      toast(`Compressed workspace document (${fmtSize(bytes.length)})`);
+      toast(t("toasts.compressedWs", { size: fmtSize(bytes.length) }));
     } catch (err) {
       hideBusy();
-      toast(`Compression failed: ${err.message || err}`, "err");
+      toast(t("toasts.compFailed", { err: err.message || err }), "err");
     }
   };
 }
@@ -678,20 +679,20 @@ function openExtractPagesModal(defaultRange = null) {
   const initialRange = defaultRange || String(activeIdx + 1);
 
   openStudioModal(
-    "Extract Pages",
+    t("edit.extModalTitle"),
     `
       <div class="field">
-        <label for="ext-range">Pages to extract (1–${workspace.pages.length}, e.g. 1, 3-5)</label>
-        <input type="text" id="ext-range" value="${esc(initialRange)}">
+        <label for="ext-range">${esc(t("edit.extRangeLabel", { max: workspace.pages.length }))}</label>
+        <input type="text" id="ext-range" value="${esc(initialRange)}" dir="ltr">
       </div>
       <label class="vp-toggle-row" style="padding:4px 0">
-        <span>Delete extracted pages from current document</span>
+        <span>${esc(t("edit.extDeleteAfter"))}</span>
         <input type="checkbox" id="ext-del-after">
       </label>
     `,
     `
-      <button type="button" class="btn-outline" id="ext-cancel">Cancel</button>
-      <button type="button" class="btn-primary" id="ext-run">Extract &amp; Download PDF</button>
+      <button type="button" class="btn-outline" id="ext-cancel">${esc(t("edit.cancel"))}</button>
+      <button type="button" class="btn-primary" id="ext-run">${esc(t("edit.extRunBtn"))}</button>
     `
   );
 
@@ -699,21 +700,22 @@ function openExtractPagesModal(defaultRange = null) {
   $("#ext-run").onclick = async () => {
     const matched = parsePageRange($("#ext-range").value, workspace.pages.length);
     if (!matched.size) {
-      toast("Enter at least one valid page number", "err");
+      toast(t("toasts.enterValidPageNum"), "err");
       return;
     }
     const indices = [...matched].sort((a, b) => a - b).map(n => n - 1);
     const deleteAfter = $("#ext-del-after").checked;
     if (deleteAfter && indices.length >= workspace.pages.length) {
-      toast("Cannot delete all pages — at least 1 page must remain", "err");
+      toast(t("toasts.cannotDeleteAllPages"), "err");
       return;
     }
+    const unit = indices.length === 1 ? t("confirm.pageUnitOne") : t("confirm.pageUnitOther");
     if (deleteAfter) {
       const ok = await showConfirmDialog({
-        title: `Extract and delete ${indices.length} ${indices.length === 1 ? "page" : "pages"}?`,
-        message: `The extracted ${indices.length === 1 ? "page" : "pages"} will be downloaded and removed from the current document. You can still restore them with Undo (Ctrl+Z).`,
-        confirmText: "Extract & Delete",
-        cancelText: "Cancel",
+        title: t("confirm.extractDeleteTitle", { count: indices.length, unit }),
+        message: t("confirm.extractDeleteMsg"),
+        confirmText: t("confirm.extractDelete"),
+        cancelText: t("confirm.cancel"),
         variant: "danger",
         icon: "trash-2"
       });
@@ -721,9 +723,9 @@ function openExtractPagesModal(defaultRange = null) {
     }
     closeStudioModal();
 
-    showBusy("Extracting pages…", `Building PDF (${indices.length} page${indices.length === 1 ? "" : "s"})`, 0);
+    showBusy(t("workspace.busyExtractingPagesTitle"), t("workspace.busyBuildingPdfSub", { count: indices.length, unit }), 0);
     try {
-      const res = await compileWorkspacePdf((p, t) => updateBusy(p, t), indices);
+      const res = await compileWorkspacePdf((p, sub) => updateBusy(p, sub), indices);
       const base = (workspace.filename || "document").replace(/\.pdf$/i, "");
       const outName = cleanName(`${base}_pages_${indices.map(i => i + 1).join("-")}`, "pdf");
       if (deleteAfter) {
@@ -735,13 +737,13 @@ function openExtractPagesModal(defaultRange = null) {
       hideBusy();
       await triggerDownload(outName, res.blob);
       if (deleteAfter) {
-        showWorkspaceUndoToast(`Extracted & deleted ${indices.length} page${indices.length === 1 ? "" : "s"}`);
+        showWorkspaceUndoToast(t("toasts.extractedAndDeleted", { count: indices.length, unit }));
       } else {
-        toast(`Extracted ${indices.length} page${indices.length === 1 ? "" : "s"} (${fmtSize(res.blob.size)})`);
+        toast(t("toasts.extractedPages", { count: indices.length, unit, size: fmtSize(res.blob.size) }));
       }
     } catch (err) {
       hideBusy();
-      toast(`Extract failed: ${err.message || err}`, "err");
+      toast(t("toasts.extractFailed", { err: err.message || err }), "err");
     }
   };
 }
@@ -751,34 +753,34 @@ function openExtractPagesModal(defaultRange = null) {
    ========================================================= */
 function openCombineFilesModal() {
   openStudioModal(
-    "Combine Files",
+    t("edit.cmbModalTitle"),
     `
-      <p class="sub" style="margin:0">Append or insert additional PDFs, images, or text documents into your current studio document, or return to the pre-merge file queue.</p>
+      <p class="sub" style="margin:0">${esc(t("edit.cmbDesc"))}</p>
       <div class="lp-list">
         <button type="button" class="lp-item-btn" id="cmb-append-now" style="border-color:var(--border)">
           <span class="lp-item-ico">${iconSvg("file-plus", 16)}</span>
           <span class="lp-item-text">
-            <span class="lp-item-title">Append / Insert Files Here</span>
-            <span class="lp-item-sub">Import PDF, PNG, JPG, WEBP, or TXT/MD pages directly into this document</span>
+            <span class="lp-item-title">${esc(t("edit.cmbAppendFiles"))}</span>
+            <span class="lp-item-sub">${esc(t("edit.cmbAppendFilesSub"))}</span>
           </span>
         </button>
         <button type="button" class="lp-item-btn" id="cmb-append-folder" style="border-color:var(--border)">
           <span class="lp-item-ico">${iconSvg("folder-plus", 16)}</span>
           <span class="lp-item-text">
-            <span class="lp-item-title">Import Folder Here</span>
-            <span class="lp-item-sub">Browse a folder and pick all files or a group to insert</span>
+            <span class="lp-item-title">${esc(t("edit.cmbAppendFolder"))}</span>
+            <span class="lp-item-sub">${esc(t("edit.cmbAppendFolderSub"))}</span>
           </span>
         </button>
         <button type="button" class="lp-item-btn" id="cmb-go-staging" style="border-color:var(--border)">
           <span class="lp-item-ico">${iconSvg("arrow-left", 16)}</span>
           <span class="lp-item-text">
-            <span class="lp-item-title">Return to Staging Queue</span>
-            <span class="lp-item-sub">Re-arrange all source files (including XLSX, DOCX, CSV, ZIP)</span>
+            <span class="lp-item-title">${esc(t("edit.cmbReturnStaging"))}</span>
+            <span class="lp-item-sub">${esc(t("edit.cmbReturnStagingSub"))}</span>
           </span>
         </button>
       </div>
     `,
-    `<button type="button" class="btn-outline" id="cmb-close">Cancel</button>`
+    `<button type="button" class="btn-outline" id="cmb-close">${esc(t("edit.cancel"))}</button>`
   );
 
   $("#cmb-close").onclick = closeStudioModal;

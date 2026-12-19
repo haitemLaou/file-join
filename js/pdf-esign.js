@@ -28,70 +28,68 @@ function renderEsignLeftPanelHtml() {
   const pendingSigId = workspace.pendingSignatureStamp?.id || null;
 
   const symDefs = [
-    { id: "text", label: "A", title: "Type text (click any page or blue field)" },
-    { id: "cross", label: "✕", title: "Cross mark" },
-    { id: "check", label: "✓", title: "Checkmark" },
-    { id: "dot", label: "•", title: "Dot" },
-    { id: "oval", label: "○", title: "Oval / Circle" },
-    { id: "line", label: "—", title: "Line" }
+    { id: "text", label: "A", title: t("esign.symTextTitle") },
+    { id: "cross", label: "✕", title: t("esign.symCrossTitle") },
+    { id: "check", label: "✓", title: t("esign.symCheckTitle") },
+    { id: "dot", label: "•", title: t("esign.symDotTitle") },
+    { id: "oval", label: "○", title: t("esign.symOvalTitle") },
+    { id: "line", label: "—", title: t("esign.symLineTitle") }
   ];
 
   return `
     <div>
-      <div class="lp-section-label">Fill and Sign Yourself</div>
+      <div class="lp-section-label">${esc(t("esign.fillSignTitle"))}</div>
       <div class="esign-symbol-bar" id="esign-sym-bar">
         ${symDefs.map(s => `
-          <button type="button" class="esign-sym-btn ${!pendingSigId && sym === s.id ? "active" : ""}" data-esym="${s.id}" title="${s.title}">
+          <button type="button" class="esign-sym-btn ${!pendingSigId && sym === s.id ? "active" : ""}" data-esym="${s.id}" title="${esc(s.title)}">
             ${s.label}
           </button>
         `).join("")}
       </div>
       <div class="sub" style="margin-top:6px">
-        ${pendingSigId
-          ? "Click anywhere on a page to place your selected signature."
-          : "Click any page or highlighted blue form area to fill &amp; stamp."}
+        ${esc(pendingSigId ? t("esign.hintPendingSig") : t("esign.hintDefault"))}
       </div>
     </div>
 
     <div>
-      <div class="lp-section-label">Signatures</div>
+      <div class="lp-section-label">${esc(t("esign.signatures"))}</div>
       <div class="lp-list">
         ${sigs.map(sg => `
-          <div class="sig-card ${pendingSigId === sg.id ? "active" : ""}" data-sig-id="${sg.id}" data-sig-kind="signature" title="Click to place signature on page">
-            <img class="sig-preview-img" src="${sg.dataUrl}" alt="Saved signature">
-            <button type="button" class="btn-icon btn-xs sig-del-btn" data-del-sig="${sg.id}" data-del-kind="signature" title="Delete signature">
+          <div class="sig-card ${pendingSigId === sg.id ? "active" : ""}" data-sig-id="${sg.id}" data-sig-kind="signature" title="${esc(t("esign.clickPlaceSig"))}">
+            <img class="sig-preview-img" src="${sg.dataUrl}" alt="${esc(t("esign.signatureWord"))}">
+            <button type="button" class="btn-icon btn-xs sig-del-btn" data-del-sig="${sg.id}" data-del-kind="signature" title="${esc(t("esign.deleteSigTitle"))}">
               ${iconSvg("x", 13)}
             </button>
           </div>
         `).join("")}
         <button type="button" class="btn-outline lp-full-btn" id="esign-add-sig">
           ${iconSvg("plus", 15)}
-          <span>Add signature</span>
+          <span>${esc(t("esign.addSignature"))}</span>
         </button>
       </div>
     </div>
 
     <div>
-      <div class="lp-section-label">Initials</div>
+      <div class="lp-section-label">${esc(t("esign.initials"))}</div>
       <div class="lp-list">
         ${inits.map(sg => `
-          <div class="sig-card ${pendingSigId === sg.id ? "active" : ""}" data-sig-id="${sg.id}" data-sig-kind="initials" title="Click to place initials on page">
-            <img class="sig-preview-img" src="${sg.dataUrl}" alt="Saved initials">
-            <button type="button" class="btn-icon btn-xs sig-del-btn" data-del-sig="${sg.id}" data-del-kind="initials" title="Delete initials">
+          <div class="sig-card ${pendingSigId === sg.id ? "active" : ""}" data-sig-id="${sg.id}" data-sig-kind="initials" title="${esc(t("esign.clickPlaceInit"))}">
+            <img class="sig-preview-img" src="${sg.dataUrl}" alt="${esc(t("esign.initialsWord"))}">
+            <button type="button" class="btn-icon btn-xs sig-del-btn" data-del-sig="${sg.id}" data-del-kind="initials" title="${esc(t("esign.deleteInitTitle"))}">
               ${iconSvg("x", 13)}
             </button>
           </div>
         `).join("")}
         <button type="button" class="btn-outline lp-full-btn" id="esign-add-init">
           ${iconSvg("plus", 15)}
-          <span>Add initials</span>
+          <span>${esc(t("esign.addInitials"))}</span>
         </button>
       </div>
     </div>
 
     <div>
-      <div class="lp-section-label">Smart Form Detection</div>
-      <div class="sub">Blank form lines and table cells are tinted light blue on the page—click once inside any box to type directly.</div>
+      <div class="lp-section-label">${esc(t("esign.smartFormTitle"))}</div>
+      <div class="sub">${esc(t("esign.smartFormSub"))}</div>
     </div>
   `;
 }
@@ -123,7 +121,9 @@ function wireEsignLeftPanelEvents() {
       renderLeftPanel();
       syncQuickToolsUI();
       refreshAllDocOverlays();
-      toast(`Click on any page to place your ${kind}`);
+      toast(t("toasts.clickPagePlaceKind", {
+        kind: kind === "initials" ? t("esign.initialsLower") : t("esign.signatureLower")
+      }));
     });
   });
 
@@ -134,10 +134,10 @@ function wireEsignLeftPanelEvents() {
       const id = btn.dataset.delSig;
       const isInit = kind === "initials";
       const confirmed = await showConfirmDialog({
-        title: isInit ? "Delete saved initials?" : "Delete saved signature?",
-        message: `This ${isInit ? "initials graphic" : "signature"} will be removed from your saved browser signatures.`,
-        confirmText: "Delete",
-        cancelText: "Cancel",
+        title: isInit ? t("confirm.deleteSavedInitTitle") : t("confirm.deleteSavedSigTitle"),
+        message: isInit ? t("confirm.deleteSavedInitMsg") : t("confirm.deleteSavedSigMsg"),
+        confirmText: t("confirm.delete"),
+        cancelText: t("confirm.cancel"),
         variant: "danger",
         icon: "trash-2"
       });
@@ -152,8 +152,8 @@ function wireEsignLeftPanelEvents() {
       if (workspace.pendingSignatureStamp?.id === id) workspace.pendingSignatureStamp = null;
       renderLeftPanel();
 
-      toast(`Deleted saved ${kind}`, "ok", 5000, {
-        label: "Undo",
+      toast(t(isInit ? "toasts.deletedSavedInit" : "toasts.deletedSavedSig"), "ok", 5000, {
+        label: t("confirm.undoBtn"),
         onClick: () => {
           const restored = loadSavedEsignList(kind);
           if (!restored.some(s => s.id === removedItem.id)) {
@@ -161,7 +161,7 @@ function wireEsignLeftPanelEvents() {
             saveEsignList(kind, restored.slice(0, 12));
           }
           renderLeftPanel();
-          toast(`Restored saved ${kind}`, "ok", 2200);
+          toast(t(isInit ? "toasts.restoredSavedInit" : "toasts.restoredSavedSig"), "ok", 2200);
         }
       });
     });
@@ -178,7 +178,8 @@ function wireEsignLeftPanelEvents() {
    ========================================================= */
 function openSignatureCreatorModal(kind = "signature") {
   const isInit = kind === "initials";
-  const label = isInit ? "Initials" : "Signature";
+  const label = isInit ? t("esign.initialsWord") : t("esign.signatureWord");
+  const labelLower = isInit ? t("esign.initialsLower") : t("esign.signatureLower");
 
   const fontChoices = [
     { id: "script1", css: 'italic 36px "Brush Script MT", "Segoe Script", "Apple Chancery", cursive', name: "Brush Script" },
@@ -188,35 +189,35 @@ function openSignatureCreatorModal(kind = "signature") {
   ];
 
   openStudioModal(
-    `Create ${label}`,
+    t("esign.createTitle", { label }),
     `
       <div class="segmented" id="sig-tab-seg" style="align-self:flex-start">
-        <button type="button" class="seg-btn active" data-sigtab="draw">Draw</button>
-        <button type="button" class="seg-btn" data-sigtab="type">Type</button>
-        <button type="button" class="seg-btn" data-sigtab="upload">Upload</button>
+        <button type="button" class="seg-btn active" data-sigtab="draw">${esc(t("esign.tabDraw"))}</button>
+        <button type="button" class="seg-btn" data-sigtab="type">${esc(t("esign.tabType"))}</button>
+        <button type="button" class="seg-btn" data-sigtab="upload">${esc(t("esign.tabUpload"))}</button>
       </div>
 
       <div class="row" style="justify-content:space-between">
         <div class="row" id="sig-ink-colors">
-          <span class="sub" style="font-weight:600">Ink:</span>
+          <span class="sub" style="font-weight:600">${esc(t("esign.inkLabel"))}</span>
           ${["#111827", "#1E3A8A", "#2563EB", "#B91C1C"].map((c, idx) => `
             <button type="button" class="color-chip-btn ${idx === 0 ? "active" : ""}" data-ink="${c}" style="width:22px;height:22px;background:${c}"></button>
           `).join("")}
         </div>
-        <button type="button" class="btn-outline btn-xs" id="sig-clear-btn">Clear</button>
+        <button type="button" class="btn-outline btn-xs" id="sig-clear-btn">${esc(t("esign.clear"))}</button>
       </div>
 
       <!-- Tab 1: Draw -->
       <div id="sig-pane-draw">
         <canvas class="sig-pad-canvas" id="sig-draw-canvas" width="460" height="170"></canvas>
-        <div class="sub" style="margin-top:4px">Draw smoothly using your mouse, trackpad, or touch screen.</div>
+        <div class="sub" style="margin-top:4px">${esc(t("esign.drawHint"))}</div>
       </div>
 
       <!-- Tab 2: Type -->
       <div id="sig-pane-type" class="hide">
         <div class="field">
-          <label for="sig-type-inp">Type your ${label.toLowerCase()}</label>
-          <input type="text" id="sig-type-inp" value="${isInit ? "JD" : "Alex Morgan"}" placeholder="Enter name or initials">
+          <label for="sig-type-inp">${esc(t("esign.typeLabel", { label: labelLower }))}</label>
+          <input type="text" id="sig-type-inp" value="${isInit ? "JD" : "Alex Morgan"}" placeholder="${esc(t("esign.typePlaceholder"))}" dir="auto">
         </div>
         <div class="lp-list" id="sig-font-list">
           ${fontChoices.map((fc, i) => `
@@ -230,21 +231,21 @@ function openSignatureCreatorModal(kind = "signature") {
       <!-- Tab 3: Upload -->
       <div id="sig-pane-upload" class="hide">
         <div class="row">
-          <button type="button" class="btn-outline" id="sig-up-btn">${iconSvg("upload", 15)} Choose PNG / JPG / WEBP</button>
-          <span class="sub" id="sig-up-name">No file selected</span>
+          <button type="button" class="btn-outline" id="sig-up-btn">${iconSvg("upload", 15)} ${esc(t("esign.chooseFileBtn"))}</button>
+          <span class="sub" id="sig-up-name">${esc(t("esign.noFileSelected"))}</span>
         </div>
         <label class="vp-toggle-row" style="padding:6px 0">
-          <span>Auto-remove white background (make transparent)</span>
+          <span>${esc(t("esign.removeWhiteBg"))}</span>
           <input type="checkbox" id="sig-remove-bg" checked>
         </label>
         <div id="sig-up-preview-wrap" class="hide" style="border:1px solid var(--border);border-radius:8px;padding:10px;background:#fff;text-align:center">
-          <img id="sig-up-preview" style="max-height:110px;max-width:100%" alt="Signature preview">
+          <img id="sig-up-preview" style="max-height:110px;max-width:100%" alt="${esc(t("esign.signatureWord"))}">
         </div>
       </div>
     `,
     `
-      <button type="button" class="btn-outline" id="sig-cancel">Cancel</button>
-      <button type="button" class="btn-blue" id="sig-save">Save &amp; Use ${label}</button>
+      <button type="button" class="btn-outline" id="sig-cancel">${esc(t("edit.cancel"))}</button>
+      <button type="button" class="btn-blue" id="sig-save">${esc(t("esign.saveAndUse", { label }))}</button>
     `
   );
 
@@ -334,7 +335,7 @@ function openSignatureCreatorModal(kind = "signature") {
   };
 
   $("#sig-type-inp").addEventListener("input", e => {
-    const txt = e.target.value || (isInit ? "JD" : "Signature");
+    const txt = e.target.value || (isInit ? "JD" : t("esign.signatureWord"));
     $$("#sig-font-list .sig-font-choice").forEach(b => { b.textContent = txt; });
   });
 
@@ -384,7 +385,7 @@ function openSignatureCreatorModal(kind = "signature") {
 
     if (activeTab === "draw") {
       if (!hasDrawn) {
-        toast("Please draw your signature first", "err");
+        toast(t("toasts.drawSigFirst"), "err");
         return;
       }
       const trimmed = trimCanvasTransparency(canvas);
@@ -393,7 +394,7 @@ function openSignatureCreatorModal(kind = "signature") {
     } else if (activeTab === "type") {
       const text = $("#sig-type-inp").value.trim();
       if (!text) {
-        toast("Please type your signature text", "err");
+        toast(t("toasts.typeSigFirst"), "err");
         return;
       }
       const fc = fontChoices[selectedFontIdx] || fontChoices[0];
@@ -410,7 +411,7 @@ function openSignatureCreatorModal(kind = "signature") {
       ratio = trimmed.width / Math.max(1, trimmed.height);
     } else {
       if (!uploadedRawCanvas) {
-        toast("Please upload a signature image", "err");
+        toast(t("toasts.uploadSigFirst"), "err");
         return;
       }
       const processed = $("#sig-remove-bg").checked
@@ -436,7 +437,7 @@ function openSignatureCreatorModal(kind = "signature") {
     renderLeftPanel();
     syncQuickToolsUI();
     refreshAllDocOverlays();
-    toast(`Saved ${label} — click anywhere on a page to place it`);
+    toast(t("toasts.savedSigPlace", { label: labelLower }));
   };
 }
 
@@ -519,7 +520,7 @@ async function renderEsignOverlayForPage(shell, pageModel, zoom) {
       box.style.top = `${f.y * zoom}px`;
       box.style.width = `${f.w * zoom}px`;
       box.style.height = `${f.h * zoom}px`;
-      box.title = "Click to type inside detected form field";
+      box.title = t("esign.detectedFieldTitle");
       box.addEventListener("click", e => {
         e.stopPropagation();
         if (workspace.pendingSignatureStamp) {
@@ -613,7 +614,7 @@ function placeSignatureAtPoint(pageModel, cx, cy) {
   updateHistoryButtons();
   refreshAllDocOverlays();
   refreshWorkspaceMeta();
-  toast("Signature placed — drag or resize anytime");
+  toast(t("toasts.sigPlaced"));
 }
 
 function createTextBoxInRegion(pageModel, x, y, w, h) {

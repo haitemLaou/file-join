@@ -13,7 +13,7 @@ function renderConvertLeftPanelHtml() {
   const f = _selectedConvertFormat;
   return `
     <div>
-      <div class="lp-section-label">Export PDF To</div>
+      <div class="lp-section-label">${esc(t("convert.exportTo"))}</div>
       <div class="lp-list" id="conv-cards">
         <!-- 1. Image Format -->
         <div class="convert-card ${f === "img" ? "selected" : ""}" data-conv="img">
@@ -21,32 +21,32 @@ function renderConvertLeftPanelHtml() {
             <input type="radio" name="conv-fmt" value="img" ${f === "img" ? "checked" : ""}>
             <span class="ico-slot" data-icon="image" data-size="16"></span>
             <div>
-              <div class="pop-item-title">Image</div>
-              <div class="pop-item-sub">JPEG or PNG (${workspace.pages.length > 1 ? "ZIP archive" : "single image"})</div>
+              <div class="pop-item-title">${esc(t("convert.imageTitle"))}</div>
+              <div class="pop-item-sub">${esc(workspace.pages.length > 1 ? t("convert.imageSubZip") : t("convert.imageSubSingle"))}</div>
             </div>
           </div>
           ${f === "img" ? `
             <div class="convert-card-sub">
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
                 <div>
-                  <label>Format</label>
+                  <label>${esc(t("convert.format"))}</label>
                   <select id="conv-img-fmt">
                     <option value="png" ${_convertOpts.imgFmt === "png" ? "selected" : ""}>PNG</option>
                     <option value="jpeg" ${_convertOpts.imgFmt === "jpeg" ? "selected" : ""}>JPEG</option>
                   </select>
                 </div>
                 <div>
-                  <label>Resolution</label>
+                  <label>${esc(t("convert.resolution"))}</label>
                   <select id="conv-img-dpi">
-                    <option value="72" ${_convertOpts.dpi === 72 ? "selected" : ""}>72 DPI</option>
-                    <option value="150" ${_convertOpts.dpi === 150 ? "selected" : ""}>150 DPI</option>
-                    <option value="300" ${_convertOpts.dpi === 300 ? "selected" : ""}>300 DPI</option>
+                    <option value="72" ${_convertOpts.dpi === 72 ? "selected" : ""}>${esc(t("convert.dpiValue", { dpi: 72 }))}</option>
+                    <option value="150" ${_convertOpts.dpi === 150 ? "selected" : ""}>${esc(t("convert.dpiValue", { dpi: 150 }))}</option>
+                    <option value="300" ${_convertOpts.dpi === 300 ? "selected" : ""}>${esc(t("convert.dpiValue", { dpi: 300 }))}</option>
                   </select>
                 </div>
               </div>
               ${_convertOpts.imgFmt === "jpeg" ? `
                 <div>
-                  <label>JPEG Quality: ${Math.round(_convertOpts.jpgQuality * 100)}%</label>
+                  <label id="conv-jpg-lbl">${esc(t("convert.jpegQuality", { pct: Math.round(_convertOpts.jpgQuality * 100) }))}</label>
                   <input type="range" id="conv-jpg-q" min="40" max="100" value="${Math.round(_convertOpts.jpgQuality * 100)}" style="width:100%">
                 </div>
               ` : ""}
@@ -60,16 +60,16 @@ function renderConvertLeftPanelHtml() {
             <input type="radio" name="conv-fmt" value="docx" ${f === "docx" ? "checked" : ""}>
             <span class="ico-slot" data-icon="file-text" data-size="16"></span>
             <div>
-              <div class="pop-item-title">Microsoft Word (.docx)</div>
-              <div class="pop-item-sub">Editable text paragraphs or page snapshots</div>
+              <div class="pop-item-title">${esc(t("convert.docxTitle"))}</div>
+              <div class="pop-item-sub">${esc(t("convert.docxSub"))}</div>
             </div>
           </div>
           ${f === "docx" ? `
             <div class="convert-card-sub">
-              <label>Conversion mode</label>
+              <label>${esc(t("convert.convMode"))}</label>
               <select id="conv-docx-mode">
-                <option value="text" ${_convertOpts.docxMode === "text" ? "selected" : ""}>Structured Editable Text</option>
-                <option value="images" ${_convertOpts.docxMode === "images" ? "selected" : ""}>Preserve Exact Visual Layout</option>
+                <option value="text" ${_convertOpts.docxMode === "text" ? "selected" : ""}>${esc(t("convert.docxModeText"))}</option>
+                <option value="images" ${_convertOpts.docxMode === "images" ? "selected" : ""}>${esc(t("convert.docxModeImages"))}</option>
               </select>
             </div>
           ` : ""}
@@ -81,8 +81,8 @@ function renderConvertLeftPanelHtml() {
             <input type="radio" name="conv-fmt" value="xlsx" ${f === "xlsx" ? "checked" : ""}>
             <span class="ico-slot" data-icon="file-spreadsheet" data-size="16"></span>
             <div>
-              <div class="pop-item-title">Microsoft Excel (.xlsx)</div>
-              <div class="pop-item-sub">Detect table rows &amp; columns per page</div>
+              <div class="pop-item-title">${esc(t("convert.xlsxTitle"))}</div>
+              <div class="pop-item-sub">${esc(t("convert.xlsxSub"))}</div>
             </div>
           </div>
         </div>
@@ -93,17 +93,17 @@ function renderConvertLeftPanelHtml() {
             <input type="radio" name="conv-fmt" value="other" ${f === "other" ? "checked" : ""}>
             <span class="ico-slot" data-icon="heading" data-size="16"></span>
             <div>
-              <div class="pop-item-title">Other formats</div>
-              <div class="pop-item-sub">Plain Text, Styled HTML, or RTF</div>
+              <div class="pop-item-title">${esc(t("convert.otherTitle"))}</div>
+              <div class="pop-item-sub">${esc(t("convert.otherSub"))}</div>
             </div>
           </div>
           ${f === "other" ? `
             <div class="convert-card-sub">
-              <label>Target format</label>
+              <label>${esc(t("convert.targetFormat"))}</label>
               <select id="conv-other-fmt">
-                <option value="txt" ${_convertOpts.otherFmt === "txt" ? "selected" : ""}>Plain Text (.txt)</option>
-                <option value="html" ${_convertOpts.otherFmt === "html" ? "selected" : ""}>Styled Web Page (.html)</option>
-                <option value="rtf" ${_convertOpts.otherFmt === "rtf" ? "selected" : ""}>Rich Text Format (.rtf)</option>
+                <option value="txt" ${_convertOpts.otherFmt === "txt" ? "selected" : ""}>${esc(t("convert.fmtTxt"))}</option>
+                <option value="html" ${_convertOpts.otherFmt === "html" ? "selected" : ""}>${esc(t("convert.fmtHtml"))}</option>
+                <option value="rtf" ${_convertOpts.otherFmt === "rtf" ? "selected" : ""}>${esc(t("convert.fmtRtf"))}</option>
               </select>
             </div>
           ` : ""}
@@ -112,25 +112,25 @@ function renderConvertLeftPanelHtml() {
 
       <button type="button" class="btn-primary lp-full-btn" id="conv-run-btn" style="justify-content:center;margin-top:10px">
         ${iconSvg("download", 15)}
-        <span>Convert</span>
+        <span>${esc(t("convert.convertBtn"))}</span>
       </button>
     </div>
 
     <div>
-      <div class="lp-section-label">Other Options</div>
+      <div class="lp-section-label">${esc(t("convert.otherOptions"))}</div>
       <div class="lp-list">
         <button type="button" class="lp-item-btn" id="conv-import-pdf">
           <span class="lp-item-ico">${iconSvg("file-plus", 15)}</span>
           <span class="lp-item-text">
-            <span class="lp-item-title">Convert to PDF</span>
-            <span class="lp-item-sub">Import images, text, or PDFs into this document</span>
+            <span class="lp-item-title">${esc(t("convert.convertToPdf"))}</span>
+            <span class="lp-item-sub">${esc(t("convert.convertToPdfSub"))}</span>
           </span>
         </button>
         <button type="button" class="lp-item-btn" id="conv-compress-pdf">
           <span class="lp-item-ico">${iconSvg("minimize-2", 15)}</span>
           <span class="lp-item-text">
-            <span class="lp-item-title">Compress a PDF</span>
-            <span class="lp-item-sub">Reduce file size with DPI &amp; quality presets</span>
+            <span class="lp-item-title">${esc(t("convert.compressPdf"))}</span>
+            <span class="lp-item-sub">${esc(t("convert.compressPdfSub"))}</span>
           </span>
         </button>
       </div>
@@ -157,7 +157,11 @@ function wireConvertLeftPanelEvents() {
   const imgDpi = $("#conv-img-dpi");
   if (imgDpi) imgDpi.onchange = e => { _convertOpts.dpi = Number(e.target.value) || 150; };
   const jpgQ = $("#conv-jpg-q");
-  if (jpgQ) jpgQ.oninput = e => { _convertOpts.jpgQuality = clamp(Number(e.target.value) / 100, 0.4, 1); };
+  if (jpgQ) jpgQ.oninput = e => {
+    _convertOpts.jpgQuality = clamp(Number(e.target.value) / 100, 0.4, 1);
+    const lbl = $("#conv-jpg-lbl");
+    if (lbl) lbl.textContent = t("convert.jpegQuality", { pct: Math.round(_convertOpts.jpgQuality * 100) });
+  };
   const docxMode = $("#conv-docx-mode");
   if (docxMode) docxMode.onchange = e => { _convertOpts.docxMode = e.target.value; };
   const otherFmt = $("#conv-other-fmt");
@@ -546,11 +550,11 @@ function drawCanvasCross(ctx, x, y, w, h, color) {
    ========================================================= */
 async function runWorkspaceConversion() {
   if (!workspace.pages.length) {
-    toast("No pages to convert", "err");
+    toast(t("toasts.noPagesConvert"), "err");
     return;
   }
   const baseName = ($("#ws-fn").value || workspace.filename || "document").replace(/\.pdf$/i, "");
-  showBusy("Converting document…", "Preparing export", 0);
+  showBusy(t("workspace.busyConvertingTitle"), t("workspace.busyConvertingSub"), 0);
 
   try {
     if (_selectedConvertFormat === "img") {
@@ -565,7 +569,7 @@ async function runWorkspaceConversion() {
     hideBusy();
   } catch (err) {
     hideBusy();
-    toast(`Conversion failed: ${err.message || err}`, "err", 4200);
+    toast(t("toasts.convFailed", { err: err.message || err }), "err", 4200);
   }
 }
 
@@ -578,29 +582,29 @@ async function convertWorkspaceToImages(baseName) {
   const total = workspace.pages.length;
 
   if (total === 1) {
-    updateBusy(0.4, "Rendering page 1");
+    updateBusy(0.4, t("workspace.busyRenderingPage", { cur: 1 }));
     const canvas = await renderCompositePageCanvas(workspace.pages[0], 0, 1, scale);
     const blob = await new Promise(r => canvas.toBlob(r, mime, q));
     const fname = cleanName(baseName, ext);
     await triggerDownload(fname, blob);
-    toast(`Exported ${fname} (${fmtSize(blob.size)})`);
+    toast(t("toasts.exportedSize", { name: fname, size: fmtSize(blob.size) }));
     return;
   }
 
   const zip = new JSZip();
   const pad = String(total).length;
   for (let i = 0; i < total; i++) {
-    updateBusy(i / total, `Rendering page ${i + 1} of ${total}`);
+    updateBusy(i / total, t("workspace.busyRenderingPageOf", { cur: i + 1, total }));
     await tick();
     const canvas = await renderCompositePageCanvas(workspace.pages[i], i, total, scale);
     const blob = await new Promise(r => canvas.toBlob(r, mime, q));
     zip.file(`${baseName}_page_${String(i + 1).padStart(pad, "0")}.${ext}`, blob);
   }
-  updateBusy(0.95, "Packaging ZIP archive");
+  updateBusy(0.95, t("workspace.busyPackagingZip"));
   const zipBlob = await zip.generateAsync({ type: "blob" });
   const zipName = cleanName(`${baseName}_images`, "zip");
   await triggerDownload(zipName, zipBlob);
-  toast(`Exported ${total} ${ext.toUpperCase()} images in ${zipName}`);
+  toast(t("toasts.exportedImagesZip", { count: total, ext: ext.toUpperCase(), zipName }));
 }
 
 async function getEffectivePageLinesForExport(pgModel) {
@@ -645,7 +649,7 @@ async function convertWorkspaceToDocx(baseName) {
     hasImages = true;
     const total = workspace.pages.length;
     for (let i = 0; i < total; i++) {
-      updateBusy(i / total, `Snapshotting page ${i + 1} of ${total}`);
+      updateBusy(i / total, t("workspace.busySnapshotting", { cur: i + 1, total }));
       await tick();
       const pg = workspace.pages[i];
       const canvas = await renderCompositePageCanvas(pg, i, total, 1.5);
@@ -685,7 +689,7 @@ async function convertWorkspaceToDocx(baseName) {
   } else {
     const total = workspace.pages.length;
     for (let i = 0; i < total; i++) {
-      updateBusy(i / total, `Extracting text from page ${i + 1} of ${total}`);
+      updateBusy(i / total, t("workspace.busyExtractingText", { cur: i + 1, total }));
       await tick();
       const lines = await getEffectivePageLinesForExport(workspace.pages[i]);
       if (!lines.length) {
@@ -732,14 +736,14 @@ async function convertWorkspaceToDocx(baseName) {
      </w:document>`
   );
 
-  updateBusy(0.95, "Finalizing DOCX");
+  updateBusy(0.95, t("workspace.busyFinalizingDocx"));
   const blob = await zip.generateAsync({
     type: "blob",
     mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
   });
   const fname = cleanName(baseName, "docx");
   await triggerDownload(fname, blob);
-  toast(`Exported ${fname} (${fmtSize(blob.size)})`);
+  toast(t("toasts.exportedSize", { name: fname, size: fmtSize(blob.size) }));
 }
 
 async function convertWorkspaceToXlsx(baseName) {
@@ -747,7 +751,7 @@ async function convertWorkspaceToXlsx(baseName) {
   const total = workspace.pages.length;
 
   for (let i = 0; i < total; i++) {
-    updateBusy(i / total, `Detecting tables on page ${i + 1} of ${total}`);
+    updateBusy(i / total, t("workspace.busyDetectingTables", { cur: i + 1, total }));
     await tick();
     const pg = workspace.pages[i];
     const items = [];
@@ -809,16 +813,20 @@ async function convertWorkspaceToXlsx(baseName) {
       return outRow;
     });
 
-    const sheet = XLSX.utils.aoa_to_sheet(aoa.length ? aoa : [[`Page ${i + 1} (No tabular text detected)`]]);
+    const sheet = XLSX.utils.aoa_to_sheet(aoa.length ? aoa : [[t("convert.xlsxEmptyPage", { page: i + 1 })]]);
     XLSX.utils.book_append_sheet(wb, sheet, `Page_${i + 1}`);
   }
 
-  updateBusy(0.95, "Building XLSX workbook");
+  updateBusy(0.95, t("workspace.busyBuildingXlsx"));
   const outBytes = XLSX.write(wb, { type: "array", bookType: "xlsx" });
   const blob = new Blob([outBytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   const fname = cleanName(baseName, "xlsx");
   await triggerDownload(fname, blob);
-  toast(`Exported ${fname} (${wb.SheetNames.length} sheet${wb.SheetNames.length === 1 ? "" : "s"})`);
+  toast(t("toasts.exportedFile", {
+    name: fname,
+    size: fmtSize(blob.size),
+    info: t("toasts.verifiedSheetsInfo", { count: wb.SheetNames.length })
+  }));
 }
 
 async function convertWorkspaceToOther(baseName) {
@@ -827,7 +835,7 @@ async function convertWorkspaceToOther(baseName) {
   const pageTexts = [];
 
   for (let i = 0; i < total; i++) {
-    updateBusy(i / total, `Extracting text from page ${i + 1} of ${total}`);
+    updateBusy(i / total, t("workspace.busyExtractingText", { cur: i + 1, total }));
     await tick();
     const lines = await getEffectivePageLinesForExport(workspace.pages[i]);
     pageTexts.push(lines.map(l => l.text).join("\n"));
@@ -835,15 +843,17 @@ async function convertWorkspaceToOther(baseName) {
 
   let blob;
   if (fmt === "txt") {
-    const out = pageTexts.map((t, i) => `=== Page ${i + 1} ===\n${t}`).join("\n\n");
+    const out = pageTexts.map((txt, i) => `${t("convert.txtPageHeader", { page: i + 1 })}\n${txt}`).join("\n\n");
     blob = new Blob([out], { type: "text/plain;charset=utf-8" });
   } else if (fmt === "html") {
-    const body = pageTexts.map((t, i) => `
+    const body = pageTexts.map((txt, i) => `
       <section class="page">
-        <div class="page-num">Page ${i + 1}</div>
-        ${t.split("\n").map(line => `<p>${esc(line || " ")}</p>`).join("\n")}
+        <div class="page-num">${esc(t("convert.htmlPageNum", { page: i + 1 }))}</div>
+        ${txt.split("\n").map(line => `<p>${esc(line || " ")}</p>`).join("\n")}
       </section>`).join("\n");
-    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(baseName)}</title>
+    const lang = typeof getLanguage === "function" ? getLanguage() : "en";
+    const dir = lang === "ar" ? "rtl" : "ltr";
+    const html = `<!doctype html><html lang="${lang}" dir="${dir}"><head><meta charset="utf-8"><title>${esc(baseName)}</title>
       <style>body{font-family:system-ui,-apple-system,sans-serif;background:#f4f5f7;color:#111827;margin:0;padding:32px}
       .page{max-width:780px;margin:0 auto 24px;background:#fff;padding:36px 44px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
       .page-num{font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:14px}
@@ -852,8 +862,8 @@ async function convertWorkspaceToOther(baseName) {
   } else {
     const rtfEsc = s => String(s).replace(/\\/g, "\\\\").replace(/\{/g, "\\{").replace(/\}/g, "\\}")
       .replace(/[^\x00-\x7F]/g, ch => `\\u${ch.charCodeAt(0)}?`);
-    const rtfBody = pageTexts.map((t, i) =>
-      (i > 0 ? "\\page " : "") + t.split("\n").map(line => `${rtfEsc(line)}\\par`).join("\n")
+    const rtfBody = pageTexts.map((txt, i) =>
+      (i > 0 ? "\\page " : "") + txt.split("\n").map(line => `${rtfEsc(line)}\\par`).join("\n")
     ).join("\n");
     const rtf = `{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Helvetica;}}\\fs22\n${rtfBody}\n}`;
     blob = new Blob([rtf], { type: "application/rtf" });
@@ -861,5 +871,5 @@ async function convertWorkspaceToOther(baseName) {
 
   const fname = cleanName(baseName, fmt);
   await triggerDownload(fname, blob);
-  toast(`Exported ${fname} (${fmtSize(blob.size)})`);
+  toast(t("toasts.exportedSize", { name: fname, size: fmtSize(blob.size) }));
 }

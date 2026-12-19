@@ -625,7 +625,7 @@ async function extractWorkspaceOutlines() {
         }
       }
       return {
-        title: item.title || "Untitled Bookmark",
+        title: item.title || (typeof t === "function" ? t("pagesDrawer.untitledBookmark") : "Untitled Bookmark"),
         pageId,
         pageNum,
         depth,

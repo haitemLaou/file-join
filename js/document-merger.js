@@ -8,5 +8,5 @@ async function mergeDocx(P){
   const at=first.lastIndexOf("<w:sectPr")>-1?first.lastIndexOf("<w:sectPr"):first.lastIndexOf("</w:body>");
   zips[0].file("word/document.xml",first.slice(0,at)+add+first.slice(at));
   const blob=await zips[0].generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
-  await JSZip.loadAsync(blob);return{blob,info:"Verified: valid DOCX package (basic merge)"};
+  await JSZip.loadAsync(blob);return{blob,info:t("toasts.verifiedDocxInfo")};
 }

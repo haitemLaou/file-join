@@ -560,6 +560,7 @@ function renderAddedBoxDisplayDom(containerEl, box, zoom) {
 
   const content = document.createElement("div");
   content.className = "added-box-content";
+  content.dir = "auto";
   if (box.letterSpacing) content.style.letterSpacing = `${box.letterSpacing * zoom}px`;
   renderRunsIntoRichElement(content, getBoxRuns(box), box, zoom);
   containerEl.appendChild(content);
@@ -709,7 +710,7 @@ function createHitElement(rect, zoom, label) {
   hit.style.width = `${Math.max(4, rect.w * zoom)}px`;
   hit.style.height = `${Math.max(8, rect.h * zoom)}px`;
   hit.dataset.hitText = label || "";
-  hit.title = label ? `Click to edit, move, or delete: "${label}"` : "Edit text";
+  hit.title = label ? t("edit.hitTitle", { text: label }) : t("edit.hitTitleFallback");
   return hit;
 }
 
@@ -761,6 +762,7 @@ function buildRichInlineEditor({
   const editorEl = document.createElement("div");
   editorEl.className = "inline-pdf-richtext";
   editorEl.contentEditable = "true";
+  editorEl.dir = "auto";
   editorEl.spellcheck = false;
   editorEl.style.minWidth = `${minWidthPx}px`;
   editorEl.style.minHeight = `${heightPx}px`;
@@ -775,17 +777,17 @@ function buildRichInlineEditor({
       <option value="Times">Times</option>
       <option value="Courier">Courier</option>
     </select>
-    <button type="button" data-st="sz-dn" title="Decrease size">A-</button>
+    <button type="button" data-st="sz-dn" title="${esc(t("edit.decreaseSize"))}">A-</button>
     <span data-st="sz-lbl" style="font-size:11px;padding:0 3px">${Math.round(fallbackStyle.fontSize)}pt</span>
-    <button type="button" data-st="sz-up" title="Increase size">A+</button>
-    <button type="button" data-st="bold" title="Bold selection or caret"><b>B</b></button>
-    <button type="button" data-st="italic" title="Italic selection or caret"><i>I</i></button>
-    <input type="color" data-st="color" value="${fallbackStyle.color}" title="Text color for selection or caret" style="width:22px;height:22px;padding:0;border:0;background:transparent;cursor:pointer">
-    ${showBg ? `<input type="color" data-st="bg" value="${bgColor}" title="Background mask color" style="width:22px;height:22px;padding:0;border:0;background:transparent;cursor:pointer">` : ""}
-    <button type="button" data-act="move" title="Drag to reposition text">Move</button>
-    <button type="button" data-act="apply" style="background:var(--ok)">Apply</button>
-    <button type="button" class="del-btn" data-act="delete">${deleteLabel}</button>
-    <button type="button" data-act="cancel">Cancel</button>
+    <button type="button" data-st="sz-up" title="${esc(t("edit.increaseSize"))}">A+</button>
+    <button type="button" data-st="bold" title="${esc(t("edit.boldTitle"))}"><b>B</b></button>
+    <button type="button" data-st="italic" title="${esc(t("edit.italicTitle"))}"><i>I</i></button>
+    <input type="color" data-st="color" value="${fallbackStyle.color}" title="${esc(t("edit.textColorTitle"))}" style="width:22px;height:22px;padding:0;border:0;background:transparent;cursor:pointer">
+    ${showBg ? `<input type="color" data-st="bg" value="${bgColor}" title="${esc(t("edit.bgColorTitle"))}" style="width:22px;height:22px;padding:0;border:0;background:transparent;cursor:pointer">` : ""}
+    <button type="button" data-act="move" title="${esc(t("edit.dragRepositionTitle"))}">${esc(t("edit.move"))}</button>
+    <button type="button" data-act="apply" style="background:var(--ok)">${esc(t("edit.apply"))}</button>
+    <button type="button" class="del-btn" data-act="delete">${esc(deleteLabel)}</button>
+    <button type="button" data-act="cancel">${esc(t("edit.cancel"))}</button>
   `;
 
   const refreshBarIndicators = () => {
@@ -798,7 +800,7 @@ function buildRichInlineEditor({
       sum = getSelectionRunSummary(runs, savedRange.start, savedRange.end, fallbackStyle);
     }
     bar.querySelector("[data-st='font']").value = sum.fontFamily;
-    bar.querySelector("[data-st='sz-lbl']").textContent = sum.mixedSize ? "Mix" : `${Math.round(sum.fontSize)}pt`;
+    bar.querySelector("[data-st='sz-lbl']").textContent = sum.mixedSize ? t("edit.mixLabel") : `${Math.round(sum.fontSize)}pt`;
     bar.querySelector("[data-st='bold']").style.background = sum.bold ? "var(--blue)" : "";
     bar.querySelector("[data-st='italic']").style.background = sum.italic ? "var(--blue)" : "";
     bar.querySelector("[data-st='color']").value = sum.color;
@@ -1032,7 +1034,7 @@ function openLineInlineEditor(interactLayer, editsLayer, pageModel, ln, zoom) {
     minWidthPx: Math.max(120, ln.w * zoom + 32),
     heightPx: Math.max(18, ln.h * zoom + 2),
     zoom,
-    deleteLabel: "Delete Line",
+    deleteLabel: t("edit.deleteLine"),
     onCommit: commit,
     onCancel: () => closeActiveInlineEditor(),
     onMoveState: posState,
@@ -1154,7 +1156,7 @@ function openWordInlineEditor(interactLayer, editsLayer, pageModel, ln, wd, rect
     minWidthPx: Math.max(68, wd.w * zoom + 20),
     heightPx: Math.max(18, wd.h * zoom + 2),
     zoom,
-    deleteLabel: "Delete Word",
+    deleteLabel: t("edit.deleteWord"),
     onCommit: commit,
     onCancel: () => closeActiveInlineEditor(),
     onMoveState: posState,
@@ -1278,7 +1280,7 @@ function openCharRangeInlineEditor(interactLayer, editsLayer, pageModel, ln, sta
     minWidthPx: Math.max(46, rect.w * zoom + 16),
     heightPx: Math.max(18, rect.h * zoom + 2),
     zoom,
-    deleteLabel: `Delete Letter${sliceChars.length > 1 ? "s" : ""}`,
+    deleteLabel: sliceChars.length > 1 ? t("edit.deleteLetters") : t("edit.deleteLetter"),
     onCommit: commit,
     onCancel: () => closeActiveInlineEditor(),
     onMoveState: posState,
@@ -1348,44 +1350,44 @@ function buildTextMiniToolbar(box, pageModel, boxEl, zoom) {
   const initSummary = getSelectionRunSummary(runs, 0, getRunsPlainText(runs).length, box);
 
   bar.innerHTML = `
-    <button type="button" class="tmt-btn" data-act="sz-dn" title="Decrease font size (-2pt)">A<sup style="font-size:9px">-</sup></button>
-    <span class="tmt-size-badge" data-act="sz-badge" title="Active font size">${initSummary.mixedSize ? "Mix" : Math.round(initSummary.fontSize)}</span>
-    <button type="button" class="tmt-btn" data-act="sz-up" title="Increase font size (+2pt)">A<sup style="font-size:9px">+</sup></button>
+    <button type="button" class="tmt-btn" data-act="sz-dn" title="${esc(t("edit.decreaseSize"))}">A<sup style="font-size:9px">-</sup></button>
+    <span class="tmt-size-badge" data-act="sz-badge">${initSummary.mixedSize ? esc(t("edit.mixLabel")) : Math.round(initSummary.fontSize)}</span>
+    <button type="button" class="tmt-btn" data-act="sz-up" title="${esc(t("edit.increaseSize"))}">A<sup style="font-size:9px">+</sup></button>
     <span class="tmt-sep"></span>
-    <select class="tmt-select" data-act="font" title="Font family">
+    <select class="tmt-select" data-act="font" title="${esc(t("edit.fontFamilyTitle"))}">
       <option value="Helvetica" ${initSummary.fontFamily === "Helvetica" ? "selected" : ""}>Helvetica</option>
       <option value="Times" ${initSummary.fontFamily === "Times" ? "selected" : ""}>Times</option>
       <option value="Courier" ${initSummary.fontFamily === "Courier" ? "selected" : ""}>Courier</option>
     </select>
-    <button type="button" class="tmt-btn ${initSummary.bold ? "active" : ""}" data-act="bold" title="Bold (selection or cursor)"><b>B</b></button>
-    <button type="button" class="tmt-btn ${initSummary.italic ? "active" : ""}" data-act="italic" title="Italic (selection or cursor)"><i>I</i></button>
-    <label class="tmt-color-dot" title="Text / Symbol Color" style="background:${initSummary.color || "#111827"}">
+    <button type="button" class="tmt-btn ${initSummary.bold ? "active" : ""}" data-act="bold" title="${esc(t("edit.boldTitle"))}"><b>B</b></button>
+    <button type="button" class="tmt-btn ${initSummary.italic ? "active" : ""}" data-act="italic" title="${esc(t("edit.italicTitle"))}"><i>I</i></button>
+    <label class="tmt-color-dot" title="${esc(t("edit.textBoxColorTitle"))}" style="background:${initSummary.color || "#111827"}">
       <input type="color" data-act="color" value="${initSummary.color || "#111827"}">
     </label>
     <span class="tmt-sep"></span>
     <div style="position:relative">
-      <button type="button" class="tmt-btn ${curSpacing > 0 ? "active" : ""}" data-act="spacing-btn" title="Letter spacing &amp; Comb spread">VA↔</button>
+      <button type="button" class="tmt-btn ${curSpacing > 0 ? "active" : ""}" data-act="spacing-btn" title="${esc(t("edit.letterSpacingTitle"))}">VA↔</button>
       <div class="tmt-popover hide" data-pop="spacing">
         <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700">
-          <span>Letter Spacing</span>
+          <span>${esc(t("edit.letterSpacing"))}</span>
           <span data-sp-lbl>${curSpacing} pt</span>
         </div>
         <input type="range" min="0" max="28" step="0.5" value="${curSpacing}" data-act="spacing-range" style="width:100%;accent-color:var(--blue)">
       </div>
     </div>
     <div style="position:relative">
-      <button type="button" class="tmt-btn ${curMode !== "text" ? "active" : ""}" data-act="switch-btn" title="Convert between Text, Checkmark, Cross, or Comb boxes">
+      <button type="button" class="tmt-btn ${curMode !== "text" ? "active" : ""}" data-act="switch-btn" title="${esc(t("edit.switchModeTitle"))}">
         ${iconSvg("repeat", 13)}
       </button>
       <div class="tmt-popover hide" data-pop="switch" style="min-width:140px;padding:4px">
-        <button type="button" class="popover-item ${curMode === "text" ? "active" : ""}" data-mode="text"><span style="width:16px;font-weight:700">Aa</span> Standard Text</button>
-        <button type="button" class="popover-item ${curMode === "check" ? "active" : ""}" data-mode="check"><span style="width:16px;font-weight:700">✓</span> Checkmark</button>
-        <button type="button" class="popover-item ${curMode === "cross" ? "active" : ""}" data-mode="cross"><span style="width:16px;font-weight:700">✕</span> Cross</button>
-        <button type="button" class="popover-item ${curMode === "comb" ? "active" : ""}" data-mode="comb"><span style="width:16px;font-weight:700">▦</span> Comb Boxes</button>
+        <button type="button" class="popover-item ${curMode === "text" ? "active" : ""}" data-mode="text"><span style="width:16px;font-weight:700">Aa</span> ${esc(t("edit.modeStandardText"))}</button>
+        <button type="button" class="popover-item ${curMode === "check" ? "active" : ""}" data-mode="check"><span style="width:16px;font-weight:700">✓</span> ${esc(t("edit.modeCheckmark"))}</button>
+        <button type="button" class="popover-item ${curMode === "cross" ? "active" : ""}" data-mode="cross"><span style="width:16px;font-weight:700">✕</span> ${esc(t("edit.modeCross"))}</button>
+        <button type="button" class="popover-item ${curMode === "comb" ? "active" : ""}" data-mode="comb"><span style="width:16px;font-weight:700">▦</span> ${esc(t("edit.modeComb"))}</button>
       </div>
     </div>
     <span class="tmt-sep"></span>
-    <button type="button" class="tmt-btn danger" data-act="delete" title="Delete text box">${iconSvg("trash-2", 13)}</button>
+    <button type="button" class="tmt-btn danger" data-act="delete" title="${esc(t("edit.deleteTextBoxTitle"))}">${iconSvg("trash-2", 13)}</button>
   `;
 
   const spPop = bar.querySelector("[data-pop='spacing']");
@@ -1398,7 +1400,7 @@ function buildTextMiniToolbar(box, pageModel, boxEl, zoom) {
       // Symbol or comb mode
       const sum = getSelectionRunSummary(boxRuns, 0, getRunsPlainText(boxRuns).length, box);
       bar.querySelector("[data-act='font']").value = sum.fontFamily;
-      bar.querySelector("[data-act='sz-badge']").textContent = sum.mixedSize ? "Mix" : String(Math.round(sum.fontSize));
+      bar.querySelector("[data-act='sz-badge']").textContent = sum.mixedSize ? t("edit.mixLabel") : String(Math.round(sum.fontSize));
       bar.querySelector("[data-act='bold']").classList.toggle("active", sum.bold);
       bar.querySelector("[data-act='italic']").classList.toggle("active", sum.italic);
       bar.querySelector("[data-act='color']").value = sum.color;
@@ -1425,7 +1427,7 @@ function buildTextMiniToolbar(box, pageModel, boxEl, zoom) {
     }
 
     bar.querySelector("[data-act='font']").value = sum.fontFamily;
-    bar.querySelector("[data-act='sz-badge']").textContent = sum.mixedSize ? "Mix" : String(Math.round(sum.fontSize));
+    bar.querySelector("[data-act='sz-badge']").textContent = sum.mixedSize ? t("edit.mixLabel") : String(Math.round(sum.fontSize));
     bar.querySelector("[data-act='bold']").classList.toggle("active", sum.bold);
     bar.querySelector("[data-act='italic']").classList.toggle("active", sum.italic);
     bar.querySelector("[data-act='color']").value = sum.color;
@@ -1627,7 +1629,7 @@ function buildInteractiveAddedBox(box, pageModel, editsLayer, zoom) {
 
   const handle = document.createElement("div");
   handle.className = "added-box-drag-handle";
-  handle.innerHTML = `${iconSvg("move", 10)} <span>Move</span>`;
+  handle.innerHTML = `${iconSvg("move", 10)} <span>${esc(t("edit.move"))}</span>`;
   el.appendChild(handle);
 
   const mode = box.displayMode || "text";
@@ -1667,6 +1669,7 @@ function buildInteractiveAddedBox(box, pageModel, editsLayer, zoom) {
     }
     const combInp = document.createElement("input");
     combInp.type = "text";
+    combInp.dir = "auto";
     combInp.className = "comb-input-hidden";
     combInp.value = box.text || "";
     combInp.style.position = "absolute";
@@ -1710,8 +1713,9 @@ function buildInteractiveAddedBox(box, pageModel, editsLayer, zoom) {
     const content = document.createElement("div");
     content.className = "added-box-content";
     content.contentEditable = "true";
+    content.dir = "auto";
     content.spellcheck = false;
-    content.setAttribute("data-placeholder", "Type text…");
+    content.setAttribute("data-placeholder", t("edit.typeTextPlaceholder"));
     content.style.font = buildCssFont(box.fontFamily, (box.fontSize || 14) * zoom, box.bold, box.italic);
     content.style.color = box.color || "#111827";
     if (box.letterSpacing) content.style.letterSpacing = `${box.letterSpacing * zoom}px`;
@@ -1955,27 +1959,35 @@ function buildInteractiveAddedBox(box, pageModel, editsLayer, zoom) {
   return el;
 }
 
-const ELEMENT_DELETE_META = {
-  addedBox:  { title: "Delete selected text?",         msg: "This text box will be removed from the page. You can still restore it with Undo (Ctrl+Z).", toast: "Text deleted" },
-  hit:       { title: "Delete selected text?",         msg: "The selected PDF text will be removed from this page. You can still restore it with Undo (Ctrl+Z).", toast: "Text deleted" },
-  image:     { title: "Delete selected image?",        msg: "This image will be removed from the page. You can still restore it with Undo (Ctrl+Z).", toast: "Image deleted" },
-  signature: { title: "Delete selected signature?",    msg: "This signature will be removed from the page. You can still restore it with Undo (Ctrl+Z).", toast: "Signature deleted" },
-  stamp:     { title: "Delete selected stamp?",        msg: "This stamp will be removed from the page. You can still restore it with Undo (Ctrl+Z).", toast: "Stamp deleted" },
-  redaction: { title: "Delete selected redaction?",    msg: "This redaction box will be removed from the page. You can still restore it with Undo (Ctrl+Z).", toast: "Redaction deleted" },
-  link:      { title: "Delete selected link?",         msg: "This link annotation will be removed from the page. You can still restore it with Undo (Ctrl+Z).", toast: "Link deleted" },
-  comment:   { title: "Delete selected comment?",      msg: "This comment will be removed from the page. You can still restore it with Undo (Ctrl+Z).", toast: "Comment deleted" },
-  ink:       { title: "Delete selected ink drawing?",  msg: "This ink drawing will be removed from the page. You can still restore it with Undo (Ctrl+Z).", toast: "Ink drawing deleted" },
-  markup:    { title: "Delete selected markup?",       msg: "This markup annotation will be removed from the page. You can still restore it with Undo (Ctrl+Z).", toast: "Markup deleted" },
-  formField: { title: "Delete selected form field?",   msg: "This fillable form field will be removed from the page. You can still restore it with Undo (Ctrl+Z).", toast: "Form field deleted" }
-};
+function getElementDeleteMeta(kind) {
+  const keyMap = {
+    addedBox:  { title: "confirm.deleteTextTitle",      msg: "confirm.deleteTextMsg",      toast: "toasts.textDeleted" },
+    hit:       { title: "confirm.deleteTextTitle",      msg: "confirm.deleteTextMsg",      toast: "toasts.textDeleted" },
+    image:     { title: "confirm.deleteImageTitle",     msg: "confirm.deleteImageMsg",     toast: "toasts.imageDeleted" },
+    signature: { title: "confirm.deleteSignatureTitle", msg: "confirm.deleteSignatureMsg", toast: "toasts.signatureDeleted" },
+    stamp:     { title: "confirm.deleteStampTitle",     msg: "confirm.deleteStampMsg",     toast: "toasts.stampDeleted" },
+    redaction: { title: "confirm.deleteRedactionTitle", msg: "confirm.deleteRedactionMsg", toast: "toasts.redactionDeleted" },
+    link:      { title: "confirm.deleteLinkTitle",      msg: "confirm.deleteLinkMsg",      toast: "toasts.linkDeleted" },
+    comment:   { title: "confirm.deleteCommentTitle",   msg: "confirm.deleteCommentMsg",   toast: "toasts.commentDeleted" },
+    ink:       { title: "confirm.deleteInkTitle",       msg: "confirm.deleteInkMsg",       toast: "toasts.inkDeleted" },
+    markup:    { title: "confirm.deleteMarkupTitle",    msg: "confirm.deleteMarkupMsg",    toast: "toasts.markupDeleted" },
+    formField: { title: "confirm.deleteFormFieldTitle", msg: "confirm.deleteFormFieldMsg", toast: "toasts.formFieldDeleted" }
+  };
+  const keys = keyMap[kind] || { title: "confirm.deleteElementTitle", msg: "confirm.deleteElementMsg", toast: "toasts.elementDeleted" };
+  return {
+    title: t(keys.title),
+    msg: t(keys.msg),
+    toast: t(keys.toast)
+  };
+}
 
 async function requestConfirmDeleteInlineText(onConfirmed) {
-  const meta = ELEMENT_DELETE_META.hit;
+  const meta = getElementDeleteMeta("hit");
   const confirmed = await showConfirmDialog({
     title: meta.title,
     message: meta.msg,
-    confirmText: "Delete",
-    cancelText: "Cancel",
+    confirmText: t("confirm.delete"),
+    cancelText: t("confirm.cancel"),
     variant: "danger",
     icon: "trash-2"
   });
@@ -1988,11 +2000,7 @@ async function requestConfirmDeleteInlineText(onConfirmed) {
 async function requestDeleteSelectedElement() {
   const sel = workspace.selectedItem;
   if (!sel) return false;
-  const meta = ELEMENT_DELETE_META[sel.kind] || {
-    title: "Delete selected element?",
-    msg: "This element will be removed from the page. You can still restore it with Undo (Ctrl+Z).",
-    toast: "Element deleted"
-  };
+  const meta = getElementDeleteMeta(sel.kind);
 
   if (sel.kind === "hit" && _activeInlineEditor && typeof _activeInlineEditor.onDeleteKey === "function") {
     return requestConfirmDeleteInlineText(() => _activeInlineEditor.onDeleteKey());
@@ -2001,8 +2009,8 @@ async function requestDeleteSelectedElement() {
   const confirmed = await showConfirmDialog({
     title: meta.title,
     message: meta.msg,
-    confirmText: "Delete",
-    cancelText: "Cancel",
+    confirmText: t("confirm.delete"),
+    cancelText: t("confirm.cancel"),
     variant: "danger",
     icon: "trash-2"
   });

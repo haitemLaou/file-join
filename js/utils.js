@@ -57,7 +57,7 @@ function toast(msg, type = "ok", ms = 2800, action = null) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "toast-action-btn";
-    btn.textContent = action.label || "Undo";
+    btn.textContent = action.label || (typeof t === "function" ? t("confirm.undoBtn") : "Undo");
     let clicked = false;
     btn.addEventListener("click", e => {
       e.stopPropagation();

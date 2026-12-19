@@ -9,5 +9,5 @@ async function mergeText(P){
   const activeFiles=getSelectedFiles();
   const sep=($("#sep").value||"").replace(/\\n/g,"\n").replace(/\\t/g,"\t"),hd=$("#hd").value==="1",parts=[];let i=0;
   for(const f of activeFiles){P(i++/activeFiles.length,f.name);parts.push((hd?`=== ${f.name} ===\n`:"")+await decode(f))}
-  return{blob:new Blob([parts.join(sep)],{type:"text/plain;charset=utf-8"}),info:`${activeFiles.length} files joined (UTF-8)`};
+  return{blob:new Blob([parts.join(sep)],{type:"text/plain;charset=utf-8"}),info:t("toasts.textJoinedInfo",{count:activeFiles.length})};
 }

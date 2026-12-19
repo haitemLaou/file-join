@@ -78,10 +78,10 @@ function _closeConfirmDialog(result) {
  * Always auto-focuses Cancel, traps focus inside the dialog, and closes on Escape / backdrop click.
  */
 function showConfirmDialog({
-  title = "Are you sure?",
+  title,
   message = "",
-  confirmText = "Delete",
-  cancelText = "Cancel",
+  confirmText,
+  cancelText,
   variant = "danger",
   icon = null
 } = {}) {
@@ -98,16 +98,19 @@ function showConfirmDialog({
 
   const normVariant = variant === "warning" ? "warning" : variant === "primary" ? "primary" : "danger";
   const chosenIcon = icon || (normVariant === "danger" ? "trash-2" : "alert-triangle");
+  const fallbackTitle = typeof t === "function" ? t("confirm.defaultTitle") : "Are you sure?";
+  const fallbackCancel = typeof t === "function" ? t("confirm.cancel") : "Cancel";
+  const fallbackConfirm = typeof t === "function" ? t("confirm.delete") : "Delete";
 
-  titleEl.textContent = String(title || "Are you sure?");
+  titleEl.textContent = String(title || fallbackTitle);
   msgEl.textContent = String(message || "");
   msgEl.classList.toggle("hide", !message);
 
   badgeEl.className = `confirm-icon-badge variant-${normVariant}`;
   badgeEl.innerHTML = typeof iconSvg === "function" ? iconSvg(chosenIcon, 20) : "";
 
-  cancelBtn.textContent = String(cancelText || "Cancel");
-  confirmBtn.textContent = String(confirmText || "Delete");
+  cancelBtn.textContent = String(cancelText || fallbackCancel);
+  confirmBtn.textContent = String(confirmText || fallbackConfirm);
   confirmBtn.className = normVariant === "danger"
     ? "btn-danger"
     : normVariant === "warning"

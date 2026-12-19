@@ -16,7 +16,7 @@ async function mergeSheets(P,fmt){
     }
   }
   if(mode==="single")XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),"Combined");
-  if(fmt==="csv"){const csv=XLSX.utils.sheet_to_csv(wb.Sheets[wb.SheetNames[0]]);return{blob:new Blob([csv],{type:"text/csv;charset=utf-8"}),info:"CSV generated"}}
+  if(fmt==="csv"){const csv=XLSX.utils.sheet_to_csv(wb.Sheets[wb.SheetNames[0]]);return{blob:new Blob([csv],{type:"text/csv;charset=utf-8"}),info:t("toasts.csvGenInfo")}}
   const out=XLSX.write(wb,{type:"array",bookType:"xlsx"});XLSX.read(out,{type:"array"});
-  return{blob:new Blob([out],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),info:`Verified: ${wb.SheetNames.length} sheet(s)`};
+  return{blob:new Blob([out],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),info:t("toasts.verifiedSheetsInfo",{count:wb.SheetNames.length})};
 }

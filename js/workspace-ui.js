@@ -59,10 +59,10 @@ function exitWorkspaceToStaging() {
 async function requestExitWorkspaceToStaging() {
   if (typeof isWorkspaceDirty === "function" ? isWorkspaceDirty() : workspace.history.length > 0) {
     const ok = await showConfirmDialog({
-      title: "Return to files?",
-      message: "Return to files? Unsaved workspace edits will be lost.",
-      confirmText: "Return to Files",
-      cancelText: "Cancel",
+      title: t("confirm.leaveTitle"),
+      message: t("confirm.leaveMsg"),
+      confirmText: t("confirm.leaveWorkspace"),
+      cancelText: t("confirm.cancel"),
       variant: "warning",
       icon: "alert-triangle"
     });
@@ -74,7 +74,7 @@ async function requestExitWorkspaceToStaging() {
 
 function showWorkspaceUndoToast(message, customUndoFn = null) {
   toast(message, "ok", 5000, {
-    label: "Undo",
+    label: t("confirm.undoBtn"),
     onClick: async () => {
       if (typeof customUndoFn === "function") {
         await customUndoFn();
@@ -83,7 +83,7 @@ function showWorkspaceUndoToast(message, customUndoFn = null) {
       if (undoWorkspace()) {
         if (workspace.format === "pdf") renderLeftPanel();
         await renderWorkspace();
-        toast("Restored deleted item", "ok", 2200);
+        toast(t("toasts.restoredItem"), "ok", 2200);
       }
     }
   });
@@ -91,7 +91,7 @@ function showWorkspaceUndoToast(message, customUndoFn = null) {
 
 async function requestDeletePageById(pageId) {
   if (workspace.pages.length <= 1) {
-    toast("Cannot delete the only remaining page", "err");
+    toast(t("toasts.cannotDeleteLastPage"), "err");
     return false;
   }
   const idx = workspace.pages.findIndex(p => p.id === pageId);
@@ -100,25 +100,25 @@ async function requestDeletePageById(pageId) {
   const pg = workspace.pages[idx];
   const hasEdits = pageHasEdits(pg);
   const confirmed = await showConfirmDialog({
-    title: `Delete Page ${pageNum}?`,
+    title: t("confirm.deletePageTitle", { page: pageNum }),
     message: hasEdits
-      ? `Page ${pageNum} and all edits on it will be removed. You can still restore it with Undo (Ctrl+Z).`
-      : `Page ${pageNum} will be removed from this document. You can still restore it with Undo (Ctrl+Z).`,
-    confirmText: "Delete",
-    cancelText: "Cancel",
+      ? t("confirm.deletePageMsgEdits", { page: pageNum })
+      : t("confirm.deletePageMsgPlain", { page: pageNum }),
+    confirmText: t("confirm.delete"),
+    cancelText: t("confirm.cancel"),
     variant: "danger",
     icon: "trash-2"
   });
   if (!confirmed) return false;
   if (workspace.pages.length <= 1) {
-    toast("Cannot delete the only remaining page", "err");
+    toast(t("toasts.cannotDeleteLastPage"), "err");
     return false;
   }
   if (deletePageById(pageId)) {
     updateHistoryButtons();
     if (workspace.format === "pdf" && workspace.activeTopTab === "edit") renderLeftPanel();
     await renderWorkspace();
-    showWorkspaceUndoToast(`Page ${pageNum} deleted`);
+    showWorkspaceUndoToast(t("toasts.pageDeleted", { page: pageNum }));
     return true;
   }
   return false;
@@ -132,32 +132,32 @@ async function requestDeleteSelectedPages(pageIds) {
     return requestDeletePageById(validIds[0]);
   }
   if (workspace.pages.length <= 1) {
-    toast("Cannot delete the only remaining page", "err");
+    toast(t("toasts.cannotDeleteLastPage"), "err");
     return false;
   }
   if (workspace.pages.length - validIds.length < 1) {
-    toast("Cannot delete all pages — at least 1 page must remain", "err");
+    toast(t("toasts.cannotDeleteAllPages"), "err");
     return false;
   }
   const count = validIds.length;
   const confirmed = await showConfirmDialog({
-    title: `Delete ${count} selected pages?`,
-    message: `${count} selected pages and all edits on them will be removed. You can still restore them with Undo (Ctrl+Z).`,
-    confirmText: "Delete",
-    cancelText: "Cancel",
+    title: t("confirm.deletePagesTitle", { count }),
+    message: t("confirm.deletePagesMsg", { count }),
+    confirmText: t("confirm.delete"),
+    cancelText: t("confirm.cancel"),
     variant: "danger",
     icon: "trash-2"
   });
   if (!confirmed) return false;
   if (workspace.pages.length - validIds.length < 1) {
-    toast("Cannot delete all pages — at least 1 page must remain", "err");
+    toast(t("toasts.cannotDeleteAllPages"), "err");
     return false;
   }
   if (deleteSelectedPages(validIds)) {
     updateHistoryButtons();
     if (workspace.format === "pdf" && workspace.activeTopTab === "edit") renderLeftPanel();
     await renderWorkspace();
-    showWorkspaceUndoToast(`${count} pages deleted`);
+    showWorkspaceUndoToast(t("toasts.pagesDeleted", { count }));
     return true;
   }
   return false;
@@ -168,7 +168,8 @@ function refreshWorkspaceMeta() {
   if (workspace.format === "pdf") {
     const n = workspace.pages.length;
     const editedCount = workspace.pages.filter(pageHasEdits).length;
-    const meta = `${n} page${n === 1 ? "" : "s"}${editedCount ? ` · ${editedCount} edited` : ""}`;
+    const baseMeta = tp("workspace.pagesCount", n);
+    const meta = editedCount ? t("workspace.pagesEditedMeta", { base: baseMeta, edited: editedCount }) : baseMeta;
     const metaEl = $("#ws-doc-meta");
     if (metaEl) metaEl.textContent = meta;
 
@@ -193,7 +194,7 @@ function refreshWorkspaceMeta() {
     if (edDelBtn) {
       const onlyOne = n <= 1;
       edDelBtn.disabled = onlyOne;
-      edDelBtn.title = onlyOne ? "Cannot delete the only remaining page" : "Delete active page";
+      edDelBtn.title = onlyOne ? t("confirm.lastPageTooltip") : t("edit.deleteTitle");
     }
 
     syncReadModeLabel();
@@ -273,12 +274,12 @@ function renderLeftPanel() {
   if (!titleEl || !bodyEl) return;
 
   const titles = {
-    all: "All tools",
-    edit: "Edit",
-    convert: "Convert",
-    esign: "E-Sign"
+    all: t("tabs.all"),
+    edit: t("tabs.edit"),
+    convert: t("tabs.convert"),
+    esign: t("tabs.esign")
   };
-  titleEl.textContent = titles[workspace.activeTopTab] || "Tools";
+  titleEl.textContent = titles[workspace.activeTopTab] || t("workspace.searchToolsHeading");
 
   if (workspace.activeTopTab === "all") {
     bodyEl.innerHTML = renderAllToolsLeftPanelHtml();
@@ -299,24 +300,24 @@ function renderLeftPanel() {
 
 function renderAllToolsLeftPanelHtml() {
   const items = [
-    { id: "at-edit", icon: "pen-line", title: "Edit a PDF", sub: "Edit text, add images, links &amp; watermarks" },
-    { id: "at-convert", icon: "file-spreadsheet", title: "Export / Convert PDF", sub: "Word, Excel, PNG/JPG, HTML, TXT, RTF" },
-    { id: "at-combine", icon: "layers", title: "Combine files", sub: "Append pages or return to file queue" },
-    { id: "at-organize", icon: "layout-grid", title: "Organize pages", sub: "Reorder, reverse, insert &amp; delete pages" },
-    { id: "at-esign", icon: "stamp", title: "Fill &amp; E-Sign", sub: "Signatures, initials, symbols &amp; form fields" },
-    { id: "at-redact", icon: "eye-off", title: "Redact a PDF", sub: "Permanently black out sensitive areas" },
-    { id: "at-compress", icon: "minimize-2", title: "Compress a PDF", sub: "Reduce PDF size with quality presets" },
-    { id: "at-protect", icon: "shield", title: "Protect / Watermark", sub: "Watermarks, flatten lock &amp; metadata" }
+    { id: "at-edit", icon: "pen-line", title: t("workspace.toolEditPdf"), sub: t("workspace.toolEditPdfSub") },
+    { id: "at-convert", icon: "file-spreadsheet", title: t("workspace.toolConvertPdf"), sub: t("workspace.toolConvertPdfSub") },
+    { id: "at-combine", icon: "layers", title: t("workspace.toolCombine"), sub: t("workspace.toolCombineSub") },
+    { id: "at-organize", icon: "layout-grid", title: t("workspace.toolOrganize"), sub: t("workspace.toolOrganizeSub") },
+    { id: "at-esign", icon: "stamp", title: t("workspace.toolEsign"), sub: t("workspace.toolEsignSub") },
+    { id: "at-redact", icon: "eye-off", title: t("workspace.toolRedact"), sub: t("workspace.toolRedactSub") },
+    { id: "at-compress", icon: "minimize-2", title: t("workspace.toolCompress"), sub: t("workspace.toolCompressSub") },
+    { id: "at-protect", icon: "shield", title: t("workspace.toolProtect"), sub: t("workspace.toolProtectSub") }
   ];
   return `
-    <div class="lp-section-label">PDF Studio Tools</div>
+    <div class="lp-section-label">${esc(t("workspace.allToolsSection"))}</div>
     <div class="lp-list">
       ${items.map(it => `
         <button type="button" class="lp-item-btn" id="${it.id}">
           <span class="lp-item-ico">${iconSvg(it.icon, 16)}</span>
           <span class="lp-item-text">
-            <span class="lp-item-title">${it.title}</span>
-            <span class="lp-item-sub">${it.sub}</span>
+            <span class="lp-item-title">${esc(it.title)}</span>
+            <span class="lp-item-sub">${esc(it.sub)}</span>
           </span>
         </button>
       `).join("")}
@@ -344,87 +345,87 @@ function wireAllToolsLeftPanelEvents() {
 }
 
 function renderEditLeftPanelHtml() {
-  const t = workspace.activeTool;
+  const activeTool = workspace.activeTool;
   const hasPages = workspace.pages.length > 0;
   const canDeletePage = workspace.pages.length > 1;
   return `
     <div>
-      <div class="lp-section-label">Active Page</div>
+      <div class="lp-section-label">${esc(t("edit.activePage"))}</div>
       <div class="edit-quick-row">
-        <button type="button" class="edit-quick-btn" id="ed-rotate" ${!hasPages ? "disabled" : ""} title="Rotate active page 90° CW">
-          ${iconSvg("rotate-cw", 15)}<span>Rotate</span>
+        <button type="button" class="edit-quick-btn" id="ed-rotate" ${!hasPages ? "disabled" : ""} title="${esc(t("edit.rotateTitle"))}">
+          ${iconSvg("rotate-cw", 15)}<span>${esc(t("edit.rotate"))}</span>
         </button>
-        <button type="button" class="edit-quick-btn ${t === "crop" ? "active" : ""}" id="ed-crop" ${!hasPages ? "disabled" : ""} title="Crop active page">
-          ${iconSvg("crop", 15)}<span>Crop</span>
+        <button type="button" class="edit-quick-btn ${activeTool === "crop" ? "active" : ""}" id="ed-crop" ${!hasPages ? "disabled" : ""} title="${esc(t("edit.cropTitle"))}">
+          ${iconSvg("crop", 15)}<span>${esc(t("edit.crop"))}</span>
         </button>
-        <button type="button" class="edit-quick-btn" id="ed-delete" ${!canDeletePage ? "disabled" : ""} title="${canDeletePage ? "Delete active page" : "Cannot delete the only remaining page"}">
-          ${iconSvg("trash-2", 15)}<span>Delete</span>
+        <button type="button" class="edit-quick-btn" id="ed-delete" ${!canDeletePage ? "disabled" : ""} title="${esc(canDeletePage ? t("edit.deleteTitle") : t("confirm.lastPageTooltip"))}">
+          ${iconSvg("trash-2", 15)}<span>${esc(t("edit.delete"))}</span>
         </button>
-        <button type="button" class="edit-quick-btn" id="ed-extract" ${!hasPages ? "disabled" : ""} title="Extract pages as standalone PDF">
-          ${iconSvg("scissors", 15)}<span>Extract</span>
+        <button type="button" class="edit-quick-btn" id="ed-extract" ${!hasPages ? "disabled" : ""} title="${esc(t("edit.extractTitle"))}">
+          ${iconSvg("scissors", 15)}<span>${esc(t("edit.extract"))}</span>
         </button>
       </div>
       <button type="button" class="btn-outline lp-full-btn" id="ed-organize" style="margin-top:8px">
         ${iconSvg("layout-grid", 15)}
-        <span>Organize pages</span>
+        <span>${esc(t("edit.organizePages"))}</span>
       </button>
     </div>
 
     <div>
-      <div class="lp-section-label">Add Content</div>
+      <div class="lp-section-label">${esc(t("edit.addContent"))}</div>
       <div class="lp-list">
-        <button type="button" class="lp-item-btn ${t === "edit-text" ? "active" : ""}" id="ed-text">
+        <button type="button" class="lp-item-btn ${activeTool === "edit-text" ? "active" : ""}" id="ed-text">
           <span class="lp-item-ico">${iconSvg("type", 15)}</span>
           <span class="lp-item-text">
-            <span class="lp-item-title">Text</span>
-            <span class="lp-item-sub">Edit dotted text blocks or click empty space</span>
+            <span class="lp-item-title">${esc(t("edit.text"))}</span>
+            <span class="lp-item-sub">${esc(t("edit.textSub"))}</span>
           </span>
         </button>
         <button type="button" class="lp-item-btn" id="ed-image">
           <span class="lp-item-ico">${iconSvg("image", 15)}</span>
           <span class="lp-item-text">
-            <span class="lp-item-title">Image</span>
-            <span class="lp-item-sub">Insert, move, resize &amp; rotate PNG/JPG</span>
+            <span class="lp-item-title">${esc(t("edit.image"))}</span>
+            <span class="lp-item-sub">${esc(t("edit.imageSub"))}</span>
           </span>
         </button>
         <button type="button" class="lp-item-btn" id="ed-hf">
           <span class="lp-item-ico">${iconSvg("heading", 15)}</span>
           <span class="lp-item-text">
-            <span class="lp-item-title">Header and Footer</span>
-            <span class="lp-item-sub">Page numbers, dates &amp; custom margins</span>
+            <span class="lp-item-title">${esc(t("edit.headerFooter"))}</span>
+            <span class="lp-item-sub">${esc(t("edit.headerFooterSub"))}</span>
           </span>
         </button>
         <button type="button" class="lp-item-btn" id="ed-wm">
           <span class="lp-item-ico">${iconSvg("droplet", 15)}</span>
           <span class="lp-item-text">
-            <span class="lp-item-title">Watermark</span>
-            <span class="lp-item-sub">Text or image overlay across pages</span>
+            <span class="lp-item-title">${esc(t("edit.watermark"))}</span>
+            <span class="lp-item-sub">${esc(t("edit.watermarkSub"))}</span>
           </span>
         </button>
-        <button type="button" class="lp-item-btn ${t === "link" ? "active" : ""}" id="ed-link">
+        <button type="button" class="lp-item-btn ${activeTool === "link" ? "active" : ""}" id="ed-link">
           <span class="lp-item-ico">${iconSvg("link", 15)}</span>
           <span class="lp-item-text">
-            <span class="lp-item-title">Link</span>
-            <span class="lp-item-sub">Clickable external URL or page jump</span>
+            <span class="lp-item-title">${esc(t("edit.link"))}</span>
+            <span class="lp-item-sub">${esc(t("edit.linkSub"))}</span>
           </span>
         </button>
       </div>
     </div>
 
     <div>
-      <div class="lp-section-label">Other Options</div>
+      <div class="lp-section-label">${esc(t("edit.otherOptions"))}</div>
       <div class="lp-list">
         <button type="button" class="lp-item-btn" id="ed-combine">
           <span class="lp-item-ico">${iconSvg("layers", 15)}</span>
-          <span class="lp-item-text"><span class="lp-item-title">Combine files</span></span>
+          <span class="lp-item-text"><span class="lp-item-title">${esc(t("edit.combineFiles"))}</span></span>
         </button>
-        <button type="button" class="lp-item-btn ${t === "redact" ? "active" : ""}" id="ed-redact">
+        <button type="button" class="lp-item-btn ${activeTool === "redact" ? "active" : ""}" id="ed-redact">
           <span class="lp-item-ico">${iconSvg("eye-off", 15)}</span>
-          <span class="lp-item-text"><span class="lp-item-title">Redact a PDF</span></span>
+          <span class="lp-item-text"><span class="lp-item-title">${esc(t("edit.redactPdf"))}</span></span>
         </button>
-        <button type="button" class="lp-item-btn ${t === "form-field" ? "active" : ""}" id="ed-formfield">
+        <button type="button" class="lp-item-btn ${activeTool === "form-field" ? "active" : ""}" id="ed-formfield">
           <span class="lp-item-ico">${iconSvg("form-input", 15)}</span>
-          <span class="lp-item-text"><span class="lp-item-title">Fillable Text Fields</span></span>
+          <span class="lp-item-text"><span class="lp-item-title">${esc(t("edit.fillableFields"))}</span></span>
         </button>
       </div>
     </div>
@@ -508,18 +509,18 @@ async function setActiveStudioTool(tool) {
 }
 
 function syncQuickToolsUI() {
-  const t = workspace.activeTool;
+  const activeTool = workspace.activeTool;
   $$(".qtool-btn[data-qtool]").forEach(btn => {
     const qt = btn.dataset.qtool;
-    const isAct = (qt === t) ||
-      (qt === "add-text" && (t === "add-text" || t === "edit-text")) ||
-      (qt === "esign-quick" && t === "esign");
+    const isAct = (qt === activeTool) ||
+      (qt === "add-text" && (activeTool === "add-text" || activeTool === "edit-text")) ||
+      (qt === "esign-quick" && activeTool === "esign");
     btn.classList.toggle("active", isAct);
   });
 
   const dot = $("#pill-color-dot");
   if (dot) {
-    const isHl = t === "markup" && workspace.markupType === "highlight";
+    const isHl = activeTool === "markup" && workspace.markupType === "highlight";
     dot.style.background = isHl ? workspace.highlightColor : workspace.activeColor;
   }
 
@@ -529,24 +530,24 @@ function syncQuickToolsUI() {
 function renderCanvasToolSubbar() {
   const bar = $("#canvas-tool-subbar");
   if (!bar) return;
-  const t = workspace.activeTool;
-  if (workspace.viewMode !== "document" || t === "hand") {
+  const activeTool = workspace.activeTool;
+  if (workspace.viewMode !== "document" || activeTool === "hand") {
     bar.classList.add("hide");
     bar.innerHTML = "";
     return;
   }
 
   bar.classList.remove("hide");
-  if (t === "edit-text") {
+  if (activeTool === "edit-text") {
     bar.innerHTML = `
-      <span class="subbar-pill-label">Edit Text</span>
+      <span class="subbar-pill-label">${esc(t("edit.subbarEditText"))}</span>
       <div class="segmented segmented-xs" id="sub-gran-seg">
-        <button type="button" class="seg-btn ${workspace.granularity === "line" ? "active" : ""}" data-gran="line">Line</button>
-        <button type="button" class="seg-btn ${workspace.granularity === "word" ? "active" : ""}" data-gran="word">Word</button>
-        <button type="button" class="seg-btn ${workspace.granularity === "char" ? "active" : ""}" data-gran="char">Letter</button>
+        <button type="button" class="seg-btn ${workspace.granularity === "line" ? "active" : ""}" data-gran="line">${esc(t("edit.granLine"))}</button>
+        <button type="button" class="seg-btn ${workspace.granularity === "word" ? "active" : ""}" data-gran="word">${esc(t("edit.granWord"))}</button>
+        <button type="button" class="seg-btn ${workspace.granularity === "char" ? "active" : ""}" data-gran="char">${esc(t("edit.granChar"))}</button>
       </div>
-      <span class="subbar-hint">Click dotted text to edit, or empty space to add text</span>
-      <button type="button" class="btn-primary-soft btn-xs" id="sub-done-btn">${iconSvg("check", 12)} Done</button>
+      <span class="subbar-hint">${esc(t("edit.subbarEditHint"))}</span>
+      <button type="button" class="btn-primary-soft btn-xs" id="sub-done-btn">${iconSvg("check", 12)} ${esc(t("edit.done"))}</button>
     `;
     $("#sub-gran-seg").onclick = e => {
       const b = e.target.closest("[data-gran]");
@@ -555,22 +556,22 @@ function renderCanvasToolSubbar() {
       renderCanvasToolSubbar();
       refreshAllDocOverlays();
     };
-  } else if (t === "add-text") {
+  } else if (activeTool === "add-text") {
     bar.innerHTML = `
-      <span class="subbar-pill-label">Add Text</span>
-      <span class="subbar-hint">Click anywhere on a page to place a text box</span>
-      <button type="button" class="btn-primary-soft btn-xs" id="sub-done-btn">${iconSvg("check", 12)} Done</button>
+      <span class="subbar-pill-label">${esc(t("edit.subbarAddText"))}</span>
+      <span class="subbar-hint">${esc(t("edit.subbarAddHint"))}</span>
+      <button type="button" class="btn-primary-soft btn-xs" id="sub-done-btn">${iconSvg("check", 12)} ${esc(t("edit.done"))}</button>
     `;
-  } else if (t === "markup") {
+  } else if (activeTool === "markup") {
     bar.innerHTML = `
-      <span class="subbar-pill-label">Markup</span>
+      <span class="subbar-pill-label">${esc(t("edit.subbarMarkup"))}</span>
       <div class="segmented segmented-xs" id="sub-mk-seg">
-        <button type="button" class="seg-btn ${workspace.markupType === "highlight" ? "active" : ""}" data-mk="highlight">Highlight</button>
-        <button type="button" class="seg-btn ${workspace.markupType === "underline" ? "active" : ""}" data-mk="underline">Underline</button>
-        <button type="button" class="seg-btn ${workspace.markupType === "strikethrough" ? "active" : ""}" data-mk="strikethrough">Strike</button>
+        <button type="button" class="seg-btn ${workspace.markupType === "highlight" ? "active" : ""}" data-mk="highlight">${esc(t("edit.mkHighlight"))}</button>
+        <button type="button" class="seg-btn ${workspace.markupType === "underline" ? "active" : ""}" data-mk="underline">${esc(t("edit.mkUnderline"))}</button>
+        <button type="button" class="seg-btn ${workspace.markupType === "strikethrough" ? "active" : ""}" data-mk="strikethrough">${esc(t("edit.mkStrike"))}</button>
       </div>
-      <span class="subbar-hint">Drag across text or page</span>
-      <button type="button" class="btn-primary-soft btn-xs" id="sub-done-btn">${iconSvg("check", 12)} Done</button>
+      <span class="subbar-hint">${esc(t("edit.subbarMarkupHint"))}</span>
+      <button type="button" class="btn-primary-soft btn-xs" id="sub-done-btn">${iconSvg("check", 12)} ${esc(t("edit.done"))}</button>
     `;
     $("#sub-mk-seg").onclick = e => {
       const b = e.target.closest("[data-mk]");
@@ -578,14 +579,14 @@ function renderCanvasToolSubbar() {
       workspace.markupType = b.dataset.mk;
       syncQuickToolsUI();
     };
-  } else if (t === "ink") {
+  } else if (activeTool === "ink") {
     bar.innerHTML = `
-      <span class="subbar-pill-label">Ink Pen</span>
+      <span class="subbar-pill-label">${esc(t("edit.subbarInk"))}</span>
       <div class="segmented segmented-xs" id="sub-ink-w">
         ${[1.5, 3, 5, 8].map(w => `<button type="button" class="seg-btn ${workspace.inkWidth === w ? "active" : ""}" data-iw="${w}">${w}px</button>`).join("")}
       </div>
-      <button type="button" class="btn-outline btn-xs" id="sub-ink-undo">Undo Stroke</button>
-      <button type="button" class="btn-primary-soft btn-xs" id="sub-done-btn">${iconSvg("check", 12)} Done</button>
+      <button type="button" class="btn-outline btn-xs" id="sub-ink-undo">${esc(t("edit.undoStroke"))}</button>
+      <button type="button" class="btn-primary-soft btn-xs" id="sub-done-btn">${iconSvg("check", 12)} ${esc(t("edit.done"))}</button>
     `;
     $("#sub-ink-w").onclick = e => {
       const b = e.target.closest("[data-iw]");
@@ -596,42 +597,42 @@ function renderCanvasToolSubbar() {
     $("#sub-ink-undo").onclick = () => {
       if (undoWorkspace()) renderWorkspace();
     };
-  } else if (t === "comment") {
+  } else if (activeTool === "comment") {
     bar.innerHTML = `
-      <span class="subbar-pill-label">Add Comment</span>
-      <span class="subbar-hint">Click anywhere on a page to pin a comment</span>
-      <button type="button" class="btn-primary-soft btn-xs" id="sub-done-btn">${iconSvg("check", 12)} Done</button>
+      <span class="subbar-pill-label">${esc(t("edit.subbarComment"))}</span>
+      <span class="subbar-hint">${esc(t("edit.subbarCommentHint"))}</span>
+      <button type="button" class="btn-primary-soft btn-xs" id="sub-done-btn">${iconSvg("check", 12)} ${esc(t("edit.done"))}</button>
     `;
-  } else if (t === "redact") {
+  } else if (activeTool === "redact") {
     bar.innerHTML = `
-      <span class="subbar-pill-label">Redact</span>
-      <span class="subbar-hint">Drag rectangles over sensitive areas (opaque black on export)</span>
-      <button type="button" class="btn-primary-soft btn-xs" id="sub-done-btn">${iconSvg("check", 12)} Done</button>
+      <span class="subbar-pill-label">${esc(t("edit.subbarRedact"))}</span>
+      <span class="subbar-hint">${esc(t("edit.subbarRedactHint"))}</span>
+      <button type="button" class="btn-primary-soft btn-xs" id="sub-done-btn">${iconSvg("check", 12)} ${esc(t("edit.done"))}</button>
     `;
-  } else if (t === "link") {
+  } else if (activeTool === "link") {
     bar.innerHTML = `
-      <span class="subbar-pill-label">Add Link</span>
-      <span class="subbar-hint">Drag a rectangle to link to a URL or page number</span>
-      <button type="button" class="btn-primary-soft btn-xs" id="sub-done-btn">${iconSvg("check", 12)} Done</button>
+      <span class="subbar-pill-label">${esc(t("edit.subbarLink"))}</span>
+      <span class="subbar-hint">${esc(t("edit.subbarLinkHint"))}</span>
+      <button type="button" class="btn-primary-soft btn-xs" id="sub-done-btn">${iconSvg("check", 12)} ${esc(t("edit.done"))}</button>
     `;
-  } else if (t === "form-field") {
+  } else if (activeTool === "form-field") {
     bar.innerHTML = `
-      <span class="subbar-pill-label">Fillable Text Field</span>
-      <span class="subbar-hint">Click or drag to place an AcroForm text input</span>
-      <button type="button" class="btn-primary-soft btn-xs" id="sub-done-btn">${iconSvg("check", 12)} Done</button>
+      <span class="subbar-pill-label">${esc(t("edit.subbarFormField"))}</span>
+      <span class="subbar-hint">${esc(t("edit.subbarFormFieldHint"))}</span>
+      <button type="button" class="btn-primary-soft btn-xs" id="sub-done-btn">${iconSvg("check", 12)} ${esc(t("edit.done"))}</button>
     `;
-  } else if (t === "esign") {
+  } else if (activeTool === "esign") {
     bar.innerHTML = `
-      <span class="subbar-pill-label">Fill &amp; E-Sign</span>
-      <span class="subbar-hint">${workspace.pendingSignatureStamp ? "Click page to place signature" : "Click blue form fields or stamp selected symbol"}</span>
-      <button type="button" class="btn-primary-soft btn-xs" id="sub-done-btn">${iconSvg("check", 12)} Done</button>
+      <span class="subbar-pill-label">${esc(t("edit.subbarEsign"))}</span>
+      <span class="subbar-hint">${esc(workspace.pendingSignatureStamp ? t("edit.subbarEsignSigHint") : t("edit.subbarEsignDefaultHint"))}</span>
+      <button type="button" class="btn-primary-soft btn-xs" id="sub-done-btn">${iconSvg("check", 12)} ${esc(t("edit.done"))}</button>
     `;
-  } else if (t === "crop") {
+  } else if (activeTool === "crop") {
     bar.innerHTML = `
-      <span class="subbar-pill-label">Crop Page</span>
-      <button type="button" class="btn-blue btn-xs" id="sub-crop-apply">${iconSvg("check", 12)} Apply Crop</button>
-      <button type="button" class="btn-outline btn-xs" id="sub-crop-reset">Reset</button>
-      <button type="button" class="btn-ghost btn-xs" id="sub-crop-cancel">Cancel</button>
+      <span class="subbar-pill-label">${esc(t("edit.subbarCrop"))}</span>
+      <button type="button" class="btn-blue btn-xs" id="sub-crop-apply">${iconSvg("check", 12)} ${esc(t("edit.applyCrop"))}</button>
+      <button type="button" class="btn-outline btn-xs" id="sub-crop-reset">${esc(t("edit.reset"))}</button>
+      <button type="button" class="btn-ghost btn-xs" id="sub-crop-cancel">${esc(t("edit.cancel"))}</button>
     `;
     $("#sub-crop-apply").onclick = applyActiveCrop;
     $("#sub-crop-reset").onclick = resetActiveCrop;
@@ -727,19 +728,19 @@ async function renderPdfGridView() {
   topbar.className = "grid-topbar";
   topbar.innerHTML = `
     <div class="row">
-      <button type="button" class="btn-outline btn-sm" id="ws-add" title="Append blank page or import file">
-        ${iconSvg("plus", 14)} <span>Add</span> ${iconSvg("chevron-down", 13)}
+      <button type="button" class="btn-outline btn-sm" id="ws-add" title="${esc(t("workspace.gridAddTitle"))}">
+        ${iconSvg("plus", 14)} <span>${esc(t("workspace.gridAdd"))}</span> ${iconSvg("chevron-down", 13)}
       </button>
-      <button type="button" class="btn-outline btn-sm" id="ws-reverse" ${workspace.pages.length < 2 ? "disabled" : ""} title="Reverse entire page order">
-        ${iconSvg("arrow-up-down", 14)} <span>Reverse Order</span>
+      <button type="button" class="btn-outline btn-sm" id="ws-reverse" ${workspace.pages.length < 2 ? "disabled" : ""} title="${esc(t("workspace.gridReverseTitle"))}">
+        ${iconSvg("arrow-up-down", 14)} <span>${esc(t("workspace.gridReverse"))}</span>
       </button>
-      <span class="doc-meta-pill" id="ws-doc-meta">${workspace.pages.length} page${workspace.pages.length === 1 ? "" : "s"}</span>
+      <span class="doc-meta-pill" id="ws-doc-meta">${esc(tp("workspace.pagesCount", workspace.pages.length))}</span>
     </div>
     <div class="row">
-      <span class="sub">Thumb size</span>
+      <span class="sub">${esc(t("workspace.gridThumbSize"))}</span>
       <input type="range" id="grid-size-slider" min="136" max="280" value="${workspace.gridThumbW}" style="width:110px;accent-color:var(--brand)">
       <button type="button" class="btn-primary-soft btn-sm" id="grid-done-btn">
-        ${iconSvg("book-open", 14)} <span>Done Organizing</span>
+        ${iconSvg("book-open", 14)} <span>${esc(t("workspace.gridDone"))}</span>
       </button>
     </div>
   `;
@@ -753,7 +754,7 @@ async function renderPdfGridView() {
     if (reverseWorkspacePages()) {
       updateHistoryButtons();
       renderWorkspace();
-      toast("Reversed page order");
+      toast(t("toasts.reversedPages"));
     }
   };
   $("#grid-size-slider").oninput = e => {
@@ -769,11 +770,11 @@ async function renderPdfGridView() {
     emp.className = "ws-empty";
     emp.innerHTML = `
       <div class="drop-icon-wrap">${iconSvg("file-plus", 26)}</div>
-      <h3>No pages in document</h3>
-      <p>Insert a blank page, import a PDF or image, or click Undo to restore removed pages.</p>
+      <h3>${esc(t("workspace.noPagesTitle"))}</h3>
+      <p>${esc(t("workspace.noPagesGridDesc"))}</p>
       <div class="row" style="justify-content:center">
-        <button type="button" class="btn-primary" id="empty-add-blank">${iconSvg("file-plus", 15)} Add Blank Page</button>
-        <button type="button" class="btn-outline" id="empty-add-file">${iconSvg("upload", 15)} Import File</button>
+        <button type="button" class="btn-primary" id="empty-add-blank">${iconSvg("file-plus", 15)} ${esc(t("workspace.addBlankPage"))}</button>
+        <button type="button" class="btn-outline" id="empty-add-file">${iconSvg("upload", 15)} ${esc(t("workspace.importFile"))}</button>
       </div>`;
     stage.appendChild(emp);
     $("#empty-add-blank").onclick = () => { insertBlankPageAt(0); renderWorkspace(); updateHistoryButtons(); };
@@ -809,10 +810,10 @@ function createGridInsertSlot(index) {
   btn.type = "button";
   btn.className = "insert-plus-btn";
   btn.title = index === 0
-    ? "Insert page or file before page 1"
+    ? t("workspace.insertBeforeFirst")
     : index === workspace.pages.length
-      ? "Insert page or file at end"
-      : `Insert page or file between page ${index} and ${index + 1}`;
+      ? t("workspace.insertAtEnd")
+      : t("workspace.insertBetween", { a: index, b: index + 1 });
   btn.setAttribute("aria-label", btn.title);
   btn.innerHTML = iconSvg("plus", 15);
   btn.addEventListener("click", e => {
@@ -836,16 +837,17 @@ function createGridPageCard(pg, index) {
 
   const edited = pageHasEdits(pg);
   const canDeletePage = workspace.pages.length > 1;
+  const delTitle = canDeletePage ? t("workspace.deletePageNTitle", { page: index + 1 }) : t("confirm.lastPageTooltip");
   card.innerHTML = `
     <div class="page-card-actions">
-      <button type="button" class="card-act-btn card-act-open" title="Open &amp; edit this page" aria-label="Open page">
+      <button type="button" class="card-act-btn card-act-open" title="${esc(t("workspace.openEditPageTitle"))}" aria-label="${esc(t("workspace.openPageAria"))}">
         ${iconSvg("pen-line", 13)}
       </button>
       <div class="row" style="gap:4px">
-        <button type="button" class="card-act-btn card-act-rot" title="Rotate 90° CW" aria-label="Rotate page">
+        <button type="button" class="card-act-btn card-act-rot" title="${esc(t("workspace.rotate90Title"))}" aria-label="${esc(t("workspace.rotatePageAria"))}">
           ${iconSvg("rotate-cw", 13)}
         </button>
-        <button type="button" class="card-act-btn card-act-del" ${!canDeletePage ? "disabled" : ""} title="${canDeletePage ? `Delete Page ${index + 1}` : "Cannot delete the only remaining page"}" aria-label="${canDeletePage ? `Delete Page ${index + 1}` : "Cannot delete the only remaining page"}">
+        <button type="button" class="card-act-btn card-act-del" ${!canDeletePage ? "disabled" : ""} title="${esc(delTitle)}" aria-label="${esc(delTitle)}">
           ${iconSvg("trash-2", 13)}
         </button>
       </div>
@@ -857,8 +859,8 @@ function createGridPageCard(pg, index) {
     </div>
     <div class="page-card-foot">
       <span class="page-num-badge">${index + 1}</span>
-      <span class="page-src-label" title="${esc(pg.sourceName)}">${esc(pg.sourceName)}</span>
-      ${edited ? `<span class="page-edited-dot">Edited</span>` : ""}
+      <span class="page-src-label" title="${esc(pg.kind === "blank" && (!pg.sourceName || pg.sourceName === "Blank Page") ? t("workspace.blankPageTitle") : pg.sourceName)}">${esc(pg.kind === "blank" && (!pg.sourceName || pg.sourceName === "Blank Page") ? t("workspace.blankPageTitle") : pg.sourceName)}</span>
+      ${edited ? `<span class="page-edited-dot">${esc(t("workspace.editedLabel"))}</span>` : ""}
     </div>`;
 
   card.addEventListener("click", e => {
@@ -908,7 +910,10 @@ function createGridPageCard(pg, index) {
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
     const rect = card.getBoundingClientRect();
-    const after = (e.clientX - rect.left) > rect.width / 2;
+    const isRtl = document.documentElement.dir === "rtl";
+    const after = isRtl
+      ? (e.clientX - rect.left) < rect.width / 2
+      : (e.clientX - rect.left) > rect.width / 2;
     card.classList.toggle("drag-over-after", after);
     card.classList.toggle("drag-over-before", !after);
   });
@@ -922,7 +927,10 @@ function createGridPageCard(pg, index) {
     e.preventDefault();
     e.stopPropagation();
     const rect = card.getBoundingClientRect();
-    const after = (e.clientX - rect.left) > rect.width / 2;
+    const isRtl = document.documentElement.dir === "rtl";
+    const after = isRtl
+      ? (e.clientX - rect.left) < rect.width / 2
+      : (e.clientX - rect.left) > rect.width / 2;
     const fromIdx = workspace.pages.findIndex(p => p.id === _wsDragPageId);
     let toIdx = workspace.pages.findIndex(p => p.id === pg.id);
     if (fromIdx === -1 || toIdx === -1) return;
@@ -950,7 +958,7 @@ async function renderGridThumbnail(canvas, pg, idx) {
       const lbl = document.createElement("span");
       lbl.className = "blank-thumb-label";
       lbl.style.position = "absolute";
-      lbl.textContent = "Blank";
+      lbl.textContent = t("workspace.blankLabel");
       parent.appendChild(lbl);
     }
   }
@@ -1004,11 +1012,11 @@ async function renderPdfDocumentView() {
     stage.innerHTML = `
       <div class="ws-empty">
         <div class="drop-icon-wrap">${iconSvg("file-plus", 26)}</div>
-        <h3>No pages in document</h3>
-        <p>Add a blank page or import a file to continue editing.</p>
+        <h3>${esc(t("workspace.noPagesTitle"))}</h3>
+        <p>${esc(t("workspace.noPagesDocDesc"))}</p>
         <div class="row" style="justify-content:center">
-          <button type="button" class="btn-primary" id="doc-empty-blank">${iconSvg("file-plus", 15)} Add Blank Page</button>
-          <button type="button" class="btn-outline" id="doc-empty-file">${iconSvg("upload", 15)} Import File</button>
+          <button type="button" class="btn-primary" id="doc-empty-blank">${iconSvg("file-plus", 15)} ${esc(t("workspace.addBlankPage"))}</button>
+          <button type="button" class="btn-outline" id="doc-empty-file">${iconSvg("upload", 15)} ${esc(t("workspace.importFile"))}</button>
         </div>
       </div>`;
     $("#doc-empty-blank").onclick = () => { insertBlankPageAt(0); renderWorkspace(); updateHistoryButtons(); };
@@ -1070,7 +1078,7 @@ function createDocInsertDivider(index) {
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "doc-insert-pill";
-  btn.innerHTML = `${iconSvg("plus", 12)} Insert here`;
+  btn.innerHTML = `${iconSvg("plus", 12)} ${esc(t("workspace.insertHere"))}`;
   btn.addEventListener("click", e => {
     e.stopPropagation();
     openInsertPopover(btn, index);
@@ -1099,18 +1107,19 @@ function createDocPageWrapper(pg, index) {
   const header = document.createElement("div");
   header.className = "doc-page-header";
   header.style.maxWidth = `${shellW}px`;
+  const displaySrc = pg.kind === "blank" && (!pg.sourceName || pg.sourceName === "Blank Page") ? t("workspace.blankPageTitle") : pg.sourceName;
   header.innerHTML = `
     <div class="doc-page-header-left">
       <span class="page-num-badge">${index + 1}</span>
-      <span>${esc(pg.sourceName)}</span>
-      ${pageHasEdits(pg) ? `<span class="page-edited-dot">Edited</span>` : ""}
+      <span>${esc(displaySrc)}</span>
+      ${pageHasEdits(pg) ? `<span class="page-edited-dot">${esc(t("workspace.editedLabel"))}</span>` : ""}
     </div>
     <div class="row">
-      <button type="button" class="btn-ghost btn-xs doc-rot-page" title="Rotate page ${index + 1} CW">
+      <button type="button" class="btn-ghost btn-xs doc-rot-page" title="${esc(t("workspace.rotatePageNTitle", { page: index + 1 }))}">
         ${iconSvg("rotate-cw", 12)}
       </button>
-      <button type="button" class="btn-danger-ghost btn-xs doc-del-page" ${!canDeletePage ? "disabled" : ""} title="${canDeletePage ? `Delete Page ${index + 1}` : "Cannot delete the only remaining page"}">
-        ${iconSvg("trash-2", 12)} Remove
+      <button type="button" class="btn-danger-ghost btn-xs doc-del-page" ${!canDeletePage ? "disabled" : ""} title="${esc(canDeletePage ? t("workspace.deletePageNTitle", { page: index + 1 }) : t("confirm.lastPageTooltip"))}">
+        ${iconSvg("trash-2", 12)} ${esc(t("workspace.removePageLabel"))}
       </button>
     </div>`;
 
@@ -1238,14 +1247,14 @@ function renderNonPdfView() {
         <div class="studio-sheet-head">
           <div class="studio-sheet-title">
             <span class="chip ${isCsv ? "chip-xls" : "chip-txt"}">${np.format.toUpperCase()}</span>
-            <span>Merged ${isCsv ? "CSV Table" : "Text Document"}</span>
-            <span class="sub">· ${linesCount} lines · ${fmtSize(new Blob([np.textContent || ""]).size)}</span>
+            <span>${esc(isCsv ? t("workspace.nonPdfCsvTitle") : t("workspace.nonPdfTxtTitle"))}</span>
+            <span class="sub">${esc(t("workspace.nonPdfLinesMeta", { lines: linesCount, size: fmtSize(new Blob([np.textContent || ""]).size) }))}</span>
           </div>
           ${isCsv ? `
             <div class="segmented segmented-sm">
-              <button type="button" class="seg-btn ${mode === "edit" ? "active" : ""}" id="csv-mode-edit">Edit Raw CSV</button>
-              <button type="button" class="seg-btn ${mode === "table" ? "active" : ""}" id="csv-mode-table">Table Preview</button>
-            </div>` : `<span class="sub">Edit merged text below before downloading</span>`}
+              <button type="button" class="seg-btn ${mode === "edit" ? "active" : ""}" id="csv-mode-edit">${esc(t("workspace.editRawCsv"))}</button>
+              <button type="button" class="seg-btn ${mode === "table" ? "active" : ""}" id="csv-mode-table">${esc(t("workspace.tablePreview"))}</button>
+            </div>` : `<span class="sub">${esc(t("workspace.editMergedHint"))}</span>`}
         </div>
         <div id="nonpdf-body"></div>
       </div>`;
@@ -1259,6 +1268,7 @@ function renderNonPdfView() {
     } else {
       const ta = document.createElement("textarea");
       ta.className = "studio-text-editor";
+      ta.dir = "auto";
       ta.value = np.textContent || "";
       ta.addEventListener("input", () => {
         pushHistory("nonpdf_text");
@@ -1285,15 +1295,15 @@ function renderNonPdfView() {
         <div class="studio-sheet-head">
           <div class="studio-sheet-title">
             <span class="chip chip-xls">XLSX</span>
-            <span>Merged Excel Workbook</span>
-            <span class="sub">· ${sheets.length} worksheet(s) · ${esc(np.info || "")}</span>
+            <span>${esc(t("workspace.nonPdfXlsxTitle"))}</span>
+            <span class="sub">${esc(t("workspace.nonPdfSheetsMeta", { count: sheets.length, info: np.info || "" }))}</span>
           </div>
-          <span class="sub">Inspect sheets below, then click Download / Export</span>
+          <span class="sub">${esc(t("workspace.inspectSheetsHint"))}</span>
         </div>
         <div class="sheet-tabs" id="xlsx-tabs">
           ${sheets.map((s, idx) => `<button type="button" class="sheet-tab ${idx === active ? "active" : ""}" data-sheet-idx="${idx}">${esc(s.name)}</button>`).join("")}
         </div>
-        <div id="xlsx-body">${cur ? renderTableHtml(cur.rows) : `<div class="empty-queue">Empty sheet</div>`}</div>
+        <div id="xlsx-body">${cur ? renderTableHtml(cur.rows) : `<div class="empty-queue">${esc(t("workspace.emptySheet"))}</div>`}</div>
       </div>`;
 
     $("#xlsx-tabs").addEventListener("click", e => {
@@ -1312,7 +1322,7 @@ function renderNonPdfView() {
         <div class="studio-sheet-head">
           <div class="studio-sheet-title">
             <span class="chip chip-doc">DOCX</span>
-            <span>Merged Word Document Preview</span>
+            <span>${esc(t("workspace.nonPdfDocxTitle"))}</span>
             <span class="sub">· ${esc(np.info || "")}</span>
           </div>
           <span class="sub">${fmtSize(np.blob.size)}</span>
@@ -1321,8 +1331,8 @@ function renderNonPdfView() {
           ${blocks.length
             ? blocks.map(b => b.type === "break"
               ? `<hr class="docx-break">`
-              : `<p class="docx-para">${esc(b.text)}</p>`).join("")
-            : `<p class="sub">No readable paragraph text extracted; package verified and ready for download.</p>`}
+              : `<p class="docx-para" dir="auto">${esc(b.text)}</p>`).join("")
+            : `<p class="sub">${esc(t("workspace.noDocxText"))}</p>`}
         </div>
       </div>`;
     return;
@@ -1335,13 +1345,13 @@ function renderNonPdfView() {
         <div class="studio-sheet-head">
           <div class="studio-sheet-title">
             <span class="chip chip-zip">ZIP</span>
-            <span>Archive Package Manifest</span>
-            <span class="sub">· ${entries.length} entries · ${fmtSize(np.blob.size)}</span>
+            <span>${esc(t("workspace.nonPdfZipTitle"))}</span>
+            <span class="sub">${esc(t("workspace.nonPdfZipMeta", { count: entries.length, size: fmtSize(np.blob.size) }))}</span>
           </div>
         </div>
         <div class="table-scroll">
           <table class="data-table">
-            <thead><tr><th>#</th><th>Archive Filename</th><th>Original Size</th></tr></thead>
+            <thead><tr><th>${esc(t("workspace.colIndex"))}</th><th>${esc(t("workspace.colFilename"))}</th><th>${esc(t("workspace.colOrigSize"))}</th></tr></thead>
             <tbody>
               ${entries.map((en, i) => `<tr><td>${i + 1}</td><td>${esc(en.name)}</td><td>${fmtSize(en.size)}</td></tr>`).join("")}
             </tbody>
@@ -1353,7 +1363,7 @@ function renderNonPdfView() {
 
 function renderTableHtml(rows) {
   if (!rows || !rows.length) {
-    return `<div class="empty-queue">No rows in worksheet.</div>`;
+    return `<div class="empty-queue">${esc(t("workspace.emptyWorksheet"))}</div>`;
   }
   const maxRows = Math.min(rows.length, 300);
   const maxCols = Math.max(...rows.slice(0, maxRows).map(r => r.length), 1);
@@ -1364,12 +1374,12 @@ function renderTableHtml(rows) {
     <div class="table-scroll">
       <table class="data-table">
         <thead>
-          <tr>${Array.from({ length: maxCols }, (_, c) => `<th>${esc(header[c] ?? `Col ${c + 1}`)}</th>`).join("")}</tr>
+          <tr>${Array.from({ length: maxCols }, (_, c) => `<th>${esc(header[c] ?? `${t("workspace.colPrefix")} ${c + 1}`)}</th>`).join("")}</tr>
         </thead>
         <tbody>
           ${bodyRows.map(r => `<tr>${Array.from({ length: maxCols }, (_, c) => `<td title="${esc(r[c] ?? "")}">${esc(r[c] ?? "")}</td>`).join("")}</tr>`).join("")}
         </tbody>
       </table>
-      ${rows.length > maxRows ? `<div class="sub" style="padding:10px 14px">Showing first ${maxRows} of ${rows.length} rows. Full workbook is preserved in download.</div>` : ""}
+      ${rows.length > maxRows ? `<div class="sub" style="padding:10px 14px">${esc(t("workspace.showingFirstRows", { max: maxRows, total: rows.length }))}</div>` : ""}
     </div>`;
 }

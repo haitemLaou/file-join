@@ -130,7 +130,7 @@ function renderPageAnnotationsLayer(annotLayer, pageModel, zoom) {
     el.style.top = `${rd.y * zoom}px`;
     el.style.width = `${Math.max(6, rd.w * zoom)}px`;
     el.style.height = `${Math.max(6, rd.h * zoom)}px`;
-    el.title = "Permanent Redaction (opaque black on export)";
+    el.title = t("edit.redactionTitle");
 
     if (isSelected("redaction", rd.id)) {
       el.appendChild(makeAnnotDeleteBtn(() => {
@@ -213,7 +213,7 @@ function renderPageAnnotationsLayer(annotLayer, pageModel, zoom) {
     el.style.top = `${lk.y * zoom}px`;
     el.style.width = `${Math.max(12, lk.w * zoom)}px`;
     el.style.height = `${Math.max(10, lk.h * zoom)}px`;
-    el.title = lk.linkType === "page" ? `Go to Page ${lk.targetPageNum}` : `Link: ${lk.url}`;
+    el.title = lk.linkType === "page" ? t("edit.linkPageTitle", { page: lk.targetPageNum }) : t("edit.linkUrlTitle", { url: lk.url });
 
     if (isSelected("link", lk.id)) {
       el.style.outline = "2px solid var(--blue)";
@@ -251,8 +251,9 @@ function renderPageAnnotationsLayer(annotLayer, pageModel, zoom) {
 
     const inp = document.createElement("input");
     inp.type = "text";
+    inp.dir = "auto";
     inp.value = ff.value || "";
-    inp.placeholder = ff.name || "Fillable field";
+    inp.placeholder = ff.name || t("edit.fillableFieldPlaceholder");
     inp.style.fontSize = `${Math.max(9, (ff.fontSize || 11) * zoom)}px`;
     inp.style.color = ff.color || "#111827";
     inp.addEventListener("mousedown", e => e.stopPropagation());
@@ -286,7 +287,7 @@ function renderPageAnnotationsLayer(annotLayer, pageModel, zoom) {
     pin.style.left = `${cm.x * zoom}px`;
     pin.style.top = `${cm.y * zoom}px`;
     pin.style.backgroundColor = cm.resolved ? "#94A3B8" : (cm.color || "#F59E0B");
-    pin.title = cm.text || `Comment #${idx + 1}`;
+    pin.title = cm.text || t("pagesDrawer.commentPinTitle", { num: idx + 1 });
     pin.innerHTML = iconSvg("message-square", 12);
 
     pin.addEventListener("click", e => {
@@ -308,7 +309,7 @@ function makeAnnotDeleteBtn(onDelete) {
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "annot-delete-fab";
-  btn.title = "Delete";
+  btn.title = t("edit.deleteBtnTitle");
   btn.innerHTML = iconSvg("x", 12);
   btn.addEventListener("mousedown", e => e.stopPropagation());
   btn.addEventListener("click", e => {
@@ -499,7 +500,7 @@ function attachDragAndResizeHandles(boxEl, item, pageModel, zoom, kind, allowRot
   if (allowRotate) {
     const rotBtn = document.createElement("div");
     rotBtn.className = "rotate-handle";
-    rotBtn.title = "Drag to rotate";
+    rotBtn.title = t("edit.dragRotateTitle");
     rotBtn.innerHTML = iconSvg("rotate-cw", 11);
     rotBtn.addEventListener("mousedown", e => {
       e.stopPropagation();
@@ -542,14 +543,14 @@ function buildInlineCommentPopover(cm, pageModel, annotLayer, zoom) {
 
   pop.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-      <span style="font-size:11.5px;font-weight:700">Comment</span>
+      <span style="font-size:11.5px;font-weight:700">${esc(t("edit.commentTitle"))}</span>
       <div class="row" style="gap:4px">
-        <button type="button" class="btn-outline btn-xs" id="cm-res">${cm.resolved ? "Reopen" : "Resolve"}</button>
-        <button type="button" class="btn-danger-ghost btn-xs" id="cm-del">${iconSvg("trash-2", 12)}</button>
+        <button type="button" class="btn-outline btn-xs" id="cm-res">${esc(cm.resolved ? t("edit.reopen") : t("edit.resolve"))}</button>
+        <button type="button" class="btn-danger-ghost btn-xs" id="cm-del" title="${esc(t("edit.deleteBtnTitle"))}">${iconSvg("trash-2", 12)}</button>
         <button type="button" class="btn-icon btn-xs" id="cm-cls">${iconSvg("x", 12)}</button>
       </div>
     </div>
-    <textarea id="cm-txt" rows="3" placeholder="Write a comment…">${esc(cm.text || "")}</textarea>
+    <textarea id="cm-txt" rows="3" placeholder="${esc(t("edit.commentPlaceholder"))}" dir="auto">${esc(cm.text || "")}</textarea>
   `;
 
   pop.addEventListener("click", e => e.stopPropagation());
@@ -833,29 +834,29 @@ function openLinkTargetModal(pageModel, existingLink = null, newRect = null) {
   const showBorder = existingLink?.showBorder ?? false;
 
   openStudioModal(
-    existingLink ? "Edit Link Annotation" : "Add Link Annotation",
+    existingLink ? t("edit.linkModalEditTitle") : t("edit.linkModalAddTitle"),
     `
       <div class="segmented" id="lnk-type-seg" style="align-self:flex-start">
-        <button type="button" class="seg-btn ${curType === "url" ? "active" : ""}" data-ltype="url">External URL</button>
-        <button type="button" class="seg-btn ${curType === "page" ? "active" : ""}" data-ltype="page">Internal Page</button>
+        <button type="button" class="seg-btn ${curType === "url" ? "active" : ""}" data-ltype="url">${esc(t("edit.linkExternalUrl"))}</button>
+        <button type="button" class="seg-btn ${curType === "page" ? "active" : ""}" data-ltype="page">${esc(t("edit.linkInternalPage"))}</button>
       </div>
       <div id="lnk-url-wrap" class="field ${curType === "page" ? "hide" : ""}">
-        <label for="lnk-url">Destination URL</label>
-        <input type="url" id="lnk-url" value="${esc(curUrl)}" placeholder="https://example.com">
+        <label for="lnk-url">${esc(t("edit.linkDestUrl"))}</label>
+        <input type="url" id="lnk-url" value="${esc(curUrl)}" placeholder="https://example.com" dir="ltr">
       </div>
       <div id="lnk-page-wrap" class="field ${curType === "url" ? "hide" : ""}">
-        <label for="lnk-page">Target Page Number (1–${workspace.pages.length})</label>
+        <label for="lnk-page">${esc(t("edit.linkTargetPage", { max: workspace.pages.length }))}</label>
         <input type="number" id="lnk-page" min="1" max="${Math.max(1, workspace.pages.length)}" value="${curPage}">
       </div>
       <label class="vp-toggle-row" style="padding:2px 0">
-        <span>Show subtle border in exported PDF</span>
+        <span>${esc(t("edit.linkShowBorder"))}</span>
         <input type="checkbox" id="lnk-border" ${showBorder ? "checked" : ""}>
       </label>
     `,
     `
-      ${existingLink ? `<button type="button" class="btn-danger-ghost" id="lnk-del">Delete</button>` : ""}
-      <button type="button" class="btn-outline" id="lnk-cancel">Cancel</button>
-      <button type="button" class="btn-blue" id="lnk-save">Save Link</button>
+      ${existingLink ? `<button type="button" class="btn-danger-ghost" id="lnk-del">${esc(t("edit.delete"))}</button>` : ""}
+      <button type="button" class="btn-outline" id="lnk-cancel">${esc(t("edit.cancel"))}</button>
+      <button type="button" class="btn-blue" id="lnk-save">${esc(t("edit.saveLink"))}</button>
     `
   );
 
@@ -883,7 +884,7 @@ function openLinkTargetModal(pageModel, existingLink = null, newRect = null) {
     const urlVal = $("#lnk-url").value.trim();
     const pageNum = clamp(Number($("#lnk-page").value) || 1, 1, Math.max(1, workspace.pages.length));
     if (linkType === "url" && (!urlVal || urlVal === "https://")) {
-      toast("Enter a valid URL", "err");
+      toast(t("toasts.enterValidUrl"), "err");
       return;
     }
     ensurePageModel(pageModel);
@@ -907,7 +908,7 @@ function openLinkTargetModal(pageModel, existingLink = null, newRect = null) {
     updateHistoryButtons();
     refreshDocumentPageOverlays(pageModel);
     refreshWorkspaceMeta();
-    toast("Saved PDF link annotation");
+    toast(t("toasts.savedLink"));
   };
 }
 
@@ -951,9 +952,9 @@ function triggerInsertImageAnnotation() {
       syncQuickToolsUI();
       updateHistoryButtons();
       await refreshAllDocOverlays();
-      toast("Image added — drag corners to resize or top handle to rotate");
+      toast(t("toasts.imageAdded"));
     } catch (err) {
-      toast(`Failed to load image: ${err.message || err}`, "err");
+      toast(t("toasts.failedLoadImage", { err: err.message || err }), "err");
     }
   };
   inp.click();
@@ -1062,7 +1063,7 @@ function applyActiveCrop() {
   workspace.activeTool = "hand";
   updateHistoryButtons();
   renderWorkspace();
-  toast("Page cropped (applied via pdf-lib CropBox on export)");
+  toast(t("toasts.pageCropped"));
 }
 
 function resetActiveCrop() {
@@ -1072,7 +1073,7 @@ function resetActiveCrop() {
   workspace.activeTool = "hand";
   updateHistoryButtons();
   renderWorkspace();
-  toast("Page crop reset");
+  toast(t("toasts.cropReset"));
 }
 
 function cancelActiveCrop() {

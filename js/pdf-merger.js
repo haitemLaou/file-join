@@ -7,7 +7,7 @@ async function ingestFilesAsPdfSources(fileEntries, onProgress = () => {}) {
   let idx = 0;
 
   for (const entry of fileEntries) {
-    onProgress(idx++ / Math.max(1, fileEntries.length), `Loading ${entry.name}`);
+    onProgress(idx++ / Math.max(1, fileEntries.length), t("workspace.busyLoadingFile", { name: entry.name }));
     await tick();
 
     if (entry.kind === "pdf") {
@@ -145,7 +145,7 @@ async function ingestFilesAsPdfSources(fileEntries, onProgress = () => {}) {
     }
   }
 
-  onProgress(1, "Ready");
+  onProgress(1, t("workspace.busyReady"));
   return newPages;
 }
 
@@ -273,7 +273,7 @@ async function compileWorkspacePdf(onProgress = () => {}, subsetIndices = null) 
     for (let k = 0; k < targetIndices.length; k++) {
       const pIdx = targetIndices[k];
       const pgModel = workspace.pages[pIdx];
-      onProgress(k / targetIndices.length, `Flattening page ${k + 1} of ${targetIndices.length}`);
+      onProgress(k / targetIndices.length, t("workspace.busyFlatteningPage", { cur: k + 1, total: targetIndices.length }));
       await tick();
       const eff = getEffectivePageSize(pgModel);
       const canvas = await renderCompositePageCanvas(pgModel, pIdx, workspace.pages.length, 2.0);
@@ -286,7 +286,7 @@ async function compileWorkspacePdf(onProgress = () => {}, subsetIndices = null) 
     const flatBytes = await outDoc.save();
     return {
       blob: new Blob([flatBytes], { type: "application/pdf" }),
-      info: `Verified (Flattened): ${targetIndices.length} pages`
+      info: t("toasts.verifiedFlattenedInfo", { count: targetIndices.length })
     };
   }
 
@@ -316,7 +316,7 @@ async function compileWorkspacePdf(onProgress = () => {}, subsetIndices = null) 
   for (let k = 0; k < targetIndices.length; k++) {
     const pIdx = targetIndices[k];
     const pgModel = ensurePageModel(workspace.pages[pIdx]);
-    onProgress(k / targetIndices.length, `Compiling page ${k + 1} of ${targetIndices.length}`);
+    onProgress(k / targetIndices.length, t("workspace.busyCompilingPage", { cur: k + 1, total: targetIndices.length }));
     await tick();
 
     let outPage;
@@ -821,16 +821,16 @@ async function compileWorkspacePdf(onProgress = () => {}, subsetIndices = null) 
 
   applyDocumentMetadataToPdf(outDoc);
 
-  onProgress(0.95, "Finalizing PDF bytes");
+  onProgress(0.95, t("workspace.busyFinalizingPdf"));
   const bytes = await outDoc.save();
   const chk = await PDFDocument.load(bytes);
   if (chk.getPageCount() !== targetIndices.length) {
     throw new Error(`Verification failed: expected ${targetIndices.length} pages, got ${chk.getPageCount()}`);
   }
-  onProgress(1, "Done");
+  onProgress(1, t("workspace.busyDone"));
   return {
     blob: new Blob([bytes], { type: "application/pdf" }),
-    info: `Verified: ${targetIndices.length} pages`
+    info: t("toasts.verifiedPdfInfo", { count: targetIndices.length })
   };
 }
 

@@ -325,7 +325,7 @@ button, input, select, textarea {
   border-radius: 8px;
   padding: 7px 9px;
   font-size: 12.5px;
-  text-align: left;
+  text-align: start;
   gap: 8px;
 }
 
@@ -817,7 +817,7 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="url"]:focus, s
   width: var(--left-panel-w);
   flex: 0 0 var(--left-panel-w);
   background: var(--surface);
-  border-right: 1px solid var(--border);
+  border-inline-end: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -828,7 +828,7 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="url"]:focus, s
 .left-panel.collapsed {
   width: 0;
   flex-basis: 0;
-  border-right: 0;
+  border-inline-end: 0;
   overflow: hidden;
   opacity: 0;
   pointer-events: none;
@@ -836,7 +836,9 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="url"]:focus, s
 
 .left-panel-head {
   height: 46px;
-  padding: 0 12px 0 16px;
+  padding-block: 0;
+  padding-inline-start: 16px;
+  padding-inline-end: 12px;
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
@@ -862,7 +864,7 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="url"]:focus, s
 .left-reopen-btn {
   position: absolute;
   top: 12px;
-  left: 12px;
+  inset-inline-start: 12px;
   z-index: 40;
   width: 34px;
   height: 34px;
@@ -892,7 +894,7 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="url"]:focus, s
 .lp-item-btn {
   width: 100%;
   justify-content: flex-start;
-  text-align: left;
+  text-align: start;
   padding: 9px 10px;
   border-radius: 10px;
   border: 1px solid transparent;
@@ -1118,7 +1120,7 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="url"]:focus, s
 /* Floating Vertical Quick-Tools Pill */
 .quick-tools-pill {
   position: absolute;
-  left: 14px;
+  inset-inline-start: 14px;
   top: 50%;
   transform: translateY(-50%);
   z-index: 35;
@@ -1217,7 +1219,7 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="url"]:focus, s
   width: var(--right-drawer-w);
   flex: 0 0 var(--right-drawer-w);
   background: var(--surface);
-  border-left: 1px solid var(--border);
+  border-inline-start: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -1231,7 +1233,9 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="url"]:focus, s
 
 .right-drawer-head {
   height: 46px;
-  padding: 0 10px 0 14px;
+  padding-block: 0;
+  padding-inline-start: 14px;
+  padding-inline-end: 10px;
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
@@ -1271,7 +1275,7 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="url"]:focus, s
   width: var(--right-rail-w);
   flex: 0 0 var(--right-rail-w);
   background: var(--surface);
-  border-left: 1px solid var(--border);
+  border-inline-start: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1321,7 +1325,7 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="url"]:focus, s
 .rail-badge {
   position: absolute;
   top: 2px;
-  right: 2px;
+  inset-inline-end: 2px;
   min-width: 15px;
   height: 15px;
   padding: 0 3px;
@@ -1546,7 +1550,7 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="url"]:focus, s
   align-items: center;
   gap: 6px;
   width: 100%;
-  text-align: left;
+  text-align: start;
   justify-content: space-between;
   border: 0;
   background: transparent;
@@ -1825,8 +1829,8 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="url"]:focus, s
 }
 
 .pdf-doc-stage.two-page-mode {
-  padding-left: 64px;
-  padding-right: 48px;
+  padding-inline-start: 64px;
+  padding-inline-end: 48px;
 }
 
 .doc-spread-row {
@@ -2631,7 +2635,7 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="url"]:focus, s
 .data-table th, .data-table td {
   border: 1px solid var(--border);
   padding: 7px 10px;
-  text-align: left;
+  text-align: start;
   max-width: 280px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2688,7 +2692,7 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="url"]:focus, s
   padding: 7px 10px;
   border-radius: 8px;
   justify-content: flex-start;
-  text-align: left;
+  text-align: start;
   gap: 9px;
 }
 
@@ -2806,7 +2810,7 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="url"]:focus, s
   border: 1.5px solid var(--border);
   border-radius: 10px;
   background: #fff;
-  text-align: left;
+  text-align: start;
   justify-content: flex-start;
   font-size: 24px;
 }
@@ -2906,7 +2910,7 @@ body.read-mode .studio-workspace {
 .toast-stack {
   position: fixed;
   bottom: 20px;
-  right: 60px;
+  inset-inline-end: 60px;
   z-index: 220;
   display: flex;
   flex-direction: column;
@@ -2929,8 +2933,8 @@ body.read-mode .studio-workspace {
   pointer-events: auto;
 }
 
-.toast.ok { border-left: 3px solid var(--ok); }
-.toast.err { border-left: 3px solid var(--err); }
+.toast.ok { border-inline-start: 3px solid var(--ok); }
+.toast.err { border-inline-start: 3px solid var(--err); }
 
 /* =========================================================
    Folder Upload, Group Picker Modal & Queue Group Filtering
@@ -3663,7 +3667,7 @@ body.read-mode .studio-workspace {
 .fi-pv-table td {
   border: 1px solid var(--border);
   padding: 6px 9px;
-  text-align: left;
+  text-align: start;
   white-space: nowrap;
   max-width: 260px;
   overflow: hidden;
@@ -3863,7 +3867,7 @@ body.read-mode .studio-workspace {
 }
 
 .toast-action-btn {
-  margin-left: 6px;
+  margin-inline-start: 6px;
   padding: 3px 9px;
   border-radius: 6px;
   border: 1px solid rgba(255, 255, 255, 0.24);
@@ -4273,8 +4277,196 @@ body.read-mode .studio-workspace {
 
 @media (max-width: 820px) {
   .brand-badge { display: none; }
-  .left-panel { position: absolute; left: 0; top: 0; bottom: 0; box-shadow: var(--sh-lg); }
-  .right-drawer { position: absolute; right: var(--right-rail-w); top: 0; bottom: 0; box-shadow: var(--sh-lg); }
+  .left-panel { position: absolute; inset-inline-start: 0; top: 0; bottom: 0; box-shadow: var(--sh-lg); }
+  .right-drawer { position: absolute; inset-inline-end: var(--right-rail-w); top: 0; bottom: 0; box-shadow: var(--sh-lg); }
   .pdf-grid-stage { padding: 14px; }
   .grid-flow { --card-w: 156px; }
+}
+
+/* =========================================================
+   Multi-Language Switcher (EN / FR / AR) & Safe RTL Layout
+   ========================================================= */
+.lang-switcher {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.lang-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-sub);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.lang-switch-btn:hover,
+.lang-switcher.open .lang-switch-btn {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.lang-code {
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.lang-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  inset-inline-end: 0;
+  min-width: 172px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--sh-lg);
+  padding: 5px;
+  z-index: 160;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: popIn 0.14s ease;
+}
+
+.lang-opt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: start;
+}
+
+.lang-opt:hover {
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+
+.lang-opt.active {
+  background: var(--blue-soft);
+  color: var(--blue);
+  font-weight: 700;
+}
+
+.lang-opt-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lang-opt-code {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.lang-opt-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  color: var(--blue);
+}
+
+/* Arabic typography & ligature-friendly tracking */
+html[lang="ar"],
+html[lang="ar"] body {
+  --font-sans: "Cairo", "Segoe UI", "Tahoma", sans-serif;
+  font-family: var(--font-sans);
+}
+
+html[lang="ar"] .lp-section-label,
+html[lang="ar"] .popover-title,
+html[lang="ar"] .search-dd-label,
+html[lang="ar"] .staging-hero h1,
+html[lang="ar"] .brand-name,
+html[lang="ar"] .lang-code {
+  letter-spacing: 0;
+}
+
+@keyframes slideInLeft {
+  from { opacity: 0; transform: translateX(-12px); }
+}
+
+[dir="rtl"] .right-drawer {
+  animation-name: slideInLeft;
+}
+
+[dir="rtl"] .fi-file-sub,
+[dir="rtl"] .meta .sub,
+[dir="rtl"] .fi-summary,
+[dir="rtl"] .confirm-dialog-foot {
+  direction: rtl;
+}
+
+[dir="rtl"] .doc-name-input {
+  text-align: start;
+}
+
+[dir="rtl"] #ws-back .ico-slot svg,
+[dir="rtl"] #cmb-go-staging .lp-item-ico svg,
+[dir="rtl"] .rtl-flip-ico,
+[dir="rtl"] .fi-collapse-btn svg,
+[dir="rtl"] #fi-pv-pdf-prev svg,
+[dir="rtl"] #fi-pv-pdf-next svg,
+[dir="rtl"] #fi-pv-prev svg,
+[dir="rtl"] #fi-pv-next svg,
+[dir="rtl"] #read-prev-page svg,
+[dir="rtl"] #read-next-page svg,
+[dir="rtl"] #rail-prev-page svg,
+[dir="rtl"] #rail-next-page svg {
+  transform: scaleX(-1);
+}
+
+[dir="rtl"] .tmt-popover {
+  right: 0;
+  left: auto;
+}
+
+/* =========================================================
+   CRITICAL: Keep PDF Canvas Coordinate Space Strictly LTR
+   ========================================================= */
+.pdf-doc-stage,
+.doc-spread-row,
+.doc-page-wrapper,
+.doc-page-shell,
+.doc-page-viewport,
+.page-edits-layer,
+.page-annotations-layer,
+.page-watermark-layer,
+.page-hf-layer,
+.page-search-layer,
+.page-interact-layer,
+.page-esign-fields-layer,
+.page-crop-layer {
+  direction: ltr;
+}
+
+/* Re-apply UI RTL inside human-readable chrome overlays */
+[dir="rtl"] .doc-page-header,
+[dir="rtl"] .doc-insert-divider,
+[dir="rtl"] .ws-empty,
+[dir="rtl"] .comment-inline-popover,
+[dir="rtl"] .inline-floating-bar,
+[dir="rtl"] .text-mini-toolbar {
+  direction: rtl;
 }

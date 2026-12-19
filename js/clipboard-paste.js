@@ -239,7 +239,7 @@ async function _handleStagingScreenshotPaste(file) {
       setTimeout(() => card.classList.remove("card-just-pasted"), 1800);
     }
   }
-  toast(`Screenshot pasted to queue (${file.name})`);
+  toast(t("toasts.screenshotPastedQueue", { name: file.name }));
 }
 
 /* =========================================================
@@ -257,29 +257,31 @@ async function _openPdfPasteChoiceModal(file) {
   const titleEl = backdrop.querySelector("#pc-modal-title");
   const bodyEl = backdrop.querySelector("#pc-modal-body");
   const footEl = backdrop.querySelector("#pc-modal-foot");
+  const closeBtn = backdrop.querySelector("#pc-close-btn");
+  if (closeBtn) closeBtn.setAttribute("aria-label", t("pasteModal.closeAria"));
 
-  titleEl.textContent = "Paste Screenshot into PDF";
+  titleEl.textContent = t("pasteModal.titlePdf");
   _pastePrevFocus = document.activeElement;
-  _pasteModalState = { file, dims, previewUrl, choice: totalPages ? "page" : "page" };
+  _pasteModalState = { file, dims, previewUrl, choice: "page" };
 
   const pageOptionsHtml = workspace.pages.map((pg, idx) => {
     const selAttr = pg.id === (workspace.activePageId || workspace.pages[0]?.id) ? "selected" : "";
-    return `<option value="${esc(pg.id)}" ${selAttr}>Page ${idx + 1} — ${esc(pg.sourceName || "Page")}</option>`;
+    return `<option value="${esc(pg.id)}" ${selAttr}>${esc(t("pasteModal.pageOption", { num: idx + 1, name: pg.sourceName || t("workspace.blankLabel") }))}</option>`;
   }).join("");
 
   bodyEl.innerHTML = `
     <div class="pc-preview-strip">
       <div class="pc-thumb-box">
-        <img src="${esc(previewUrl)}" alt="Pasted screenshot preview">
+        <img src="${esc(previewUrl)}" alt="${esc(t("pasteModal.titleNonPdf"))}">
       </div>
       <div class="pc-preview-meta">
         <div class="pc-meta-badges">
-          <span class="pc-dim-pill">${dims.width} × ${dims.height} px</span>
+          <span class="pc-dim-pill">${esc(t("pasteModal.dimensions", { width: dims.width, height: dims.height }))}</span>
           <span class="pc-size-pill">${fmtSize(file.size)}</span>
         </div>
         <div class="pc-name-row">
-          <label for="pc-name-inp">Label / Name</label>
-          <input type="text" id="pc-name-inp" value="${esc(file.name)}" spellcheck="false">
+          <label for="pc-name-inp">${esc(t("pasteModal.labelName"))}</label>
+          <input type="text" id="pc-name-inp" value="${esc(file.name)}" spellcheck="false" dir="auto">
         </div>
       </div>
     </div>
@@ -287,37 +289,37 @@ async function _openPdfPasteChoiceModal(file) {
     <div class="pc-cards-grid" id="pc-cards">
       <div class="paste-choice-card selected" data-pc-choice="page">
         <div class="pc-card-head">
-          <input type="radio" name="pc-mode" value="page" checked aria-label="Add as a New Page">
+          <input type="radio" name="pc-mode" value="page" checked aria-label="${esc(t("pasteModal.addPageTitle"))}">
           <span class="pc-card-ico">${iconSvg("file-plus", 16)}</span>
           <div>
-            <div class="pop-item-title">Add as a New Page</div>
-            <div class="pop-item-sub">Turn this screenshot into its own full PDF page.</div>
+            <div class="pop-item-title">${esc(t("pasteModal.addPageTitle"))}</div>
+            <div class="pop-item-sub">${esc(t("pasteModal.addPageDesc"))}</div>
           </div>
         </div>
         <div class="pc-card-opts" id="pc-opts-page">
           <div class="pc-opt-grid">
             <div>
-              <label for="pc-pos-mode">Insert position</label>
+              <label for="pc-pos-mode">${esc(t("pasteModal.insertPos"))}</label>
               <select id="pc-pos-mode">
-                <option value="after" selected>After current page (Page ${afterPos})</option>
-                <option value="before">Before current page (Page ${activePageNum})</option>
-                <option value="start">At the beginning (Page 1)</option>
-                <option value="end">At the end (Page ${totalPages + 1})</option>
-                <option value="custom">Custom position…</option>
+                <option value="after" selected>${esc(t("pasteModal.posAfter", { page: afterPos }))}</option>
+                <option value="before">${esc(t("pasteModal.posBefore", { page: activePageNum }))}</option>
+                <option value="start">${esc(t("pasteModal.posStart"))}</option>
+                <option value="end">${esc(t("pasteModal.posEnd", { page: totalPages + 1 }))}</option>
+                <option value="custom">${esc(t("pasteModal.posCustom"))}</option>
               </select>
             </div>
             <div>
-              <label for="pc-page-size">Page size &amp; fit</label>
+              <label for="pc-page-size">${esc(t("pasteModal.pageSizeFit"))}</label>
               <select id="pc-page-size">
-                <option value="match" selected>Match document page size</option>
-                <option value="a4-portrait">A4 Portrait</option>
-                <option value="a4-landscape">A4 Landscape</option>
-                <option value="exact">Exact image dimensions (zero whitespace)</option>
+                <option value="match" selected>${esc(t("pasteModal.sizeMatch"))}</option>
+                <option value="a4-portrait">${esc(t("pasteModal.sizeA4Portrait"))}</option>
+                <option value="a4-landscape">${esc(t("pasteModal.sizeA4Landscape"))}</option>
+                <option value="exact">${esc(t("pasteModal.sizeExact"))}</option>
               </select>
             </div>
           </div>
           <div class="pc-custom-pos-row hide" id="pc-custom-pos-row">
-            <label for="pc-custom-pos">Target page position (1 to ${totalPages + 1})</label>
+            <label for="pc-custom-pos">${esc(t("pasteModal.targetPosRange", { max: totalPages + 1 }))}</label>
             <input type="number" id="pc-custom-pos" min="1" max="${totalPages + 1}" value="${afterPos}">
           </div>
         </div>
@@ -325,35 +327,35 @@ async function _openPdfPasteChoiceModal(file) {
 
       <div class="paste-choice-card ${totalPages === 0 ? "disabled" : ""}" data-pc-choice="overlay">
         <div class="pc-card-head">
-          <input type="radio" name="pc-mode" value="overlay" ${totalPages === 0 ? "disabled" : ""} aria-label="Insert as an Image on a Page">
+          <input type="radio" name="pc-mode" value="overlay" ${totalPages === 0 ? "disabled" : ""} aria-label="${esc(t("pasteModal.insertImgTitle"))}">
           <span class="pc-card-ico">${iconSvg("image", 16)}</span>
           <div>
-            <div class="pop-item-title">Insert as an Image on a Page</div>
-            <div class="pop-item-sub">Place this screenshot on top of an existing page as a movable, resizable image.</div>
+            <div class="pop-item-title">${esc(t("pasteModal.insertImgTitle"))}</div>
+            <div class="pop-item-sub">${esc(t("pasteModal.insertImgDesc"))}</div>
           </div>
         </div>
         <div class="pc-card-opts hide" id="pc-opts-overlay">
           <div class="pc-opt-grid">
             <div>
-              <label for="pc-target-page">Target page</label>
+              <label for="pc-target-page">${esc(t("pasteModal.targetPage"))}</label>
               <select id="pc-target-page" ${totalPages === 0 ? "disabled" : ""}>${pageOptionsHtml}</select>
             </div>
             <div>
-              <label for="pc-placement">Placement</label>
+              <label for="pc-placement">${esc(t("pasteModal.placement"))}</label>
               <select id="pc-placement">
-                <option value="center" selected>Center of page</option>
-                <option value="top">Top</option>
-                <option value="bottom">Bottom</option>
-                <option value="top-right">Top-Right</option>
+                <option value="center" selected>${esc(t("pasteModal.placeCenter"))}</option>
+                <option value="top">${esc(t("pasteModal.placeTop"))}</option>
+                <option value="bottom">${esc(t("pasteModal.placeBottom"))}</option>
+                <option value="top-right">${esc(t("pasteModal.placeTopRight"))}</option>
               </select>
             </div>
           </div>
           <div class="pc-width-row">
-            <label for="pc-width-range">Initial width (% of page width)</label>
+            <label for="pc-width-range">${esc(t("pasteModal.initialWidth"))}</label>
             <div class="pc-slider-wrap">
               <input type="range" id="pc-width-range" min="25" max="100" value="50">
               <div class="pc-num-unit">
-                <input type="number" id="pc-width-num" min="25" max="100" value="50" aria-label="Width percentage">
+                <input type="number" id="pc-width-num" min="25" max="100" value="50" aria-label="${esc(t("pasteModal.widthPctAria"))}">
                 <span>%</span>
               </div>
             </div>
@@ -364,8 +366,8 @@ async function _openPdfPasteChoiceModal(file) {
   `;
 
   footEl.innerHTML = `
-    <button type="button" class="btn-outline" id="pc-cancel-btn">Cancel</button>
-    <button type="button" class="btn-primary" id="pc-confirm-btn">${iconSvg("file-plus", 15)} <span>Insert Page</span></button>
+    <button type="button" class="btn-outline" id="pc-cancel-btn">${esc(t("pasteModal.cancel"))}</button>
+    <button type="button" class="btn-primary" id="pc-confirm-btn">${iconSvg("file-plus", 15)} <span>${esc(t("pasteModal.insertPageBtn"))}</span></button>
   `;
 
   const syncChoiceUI = choice => {
@@ -381,8 +383,8 @@ async function _openPdfPasteChoiceModal(file) {
     const confirmBtn = $("#pc-confirm-btn");
     if (confirmBtn) {
       confirmBtn.innerHTML = choice === "page"
-        ? `${iconSvg("file-plus", 15)} <span>Insert Page</span>`
-        : `${iconSvg("image", 15)} <span>Place Image</span>`;
+        ? `${iconSvg("file-plus", 15)} <span>${esc(t("pasteModal.insertPageBtn"))}</span>`
+        : `${iconSvg("image", 15)} <span>${esc(t("pasteModal.placeImageBtn"))}</span>`;
     }
   };
 
@@ -475,7 +477,7 @@ async function _executePdfPasteChoice() {
     const refPage = getPageById(workspace.activePageId) || workspace.pages[0] || null;
 
     closePasteChoiceModal();
-    showBusy("Adding screenshot page…", `Converting ${customName} to PDF page`, 0.3);
+    showBusy(t("workspace.busyAddingScreenshotTitle"), t("workspace.busyAddingScreenshotSub", { name: customName }), 0.3);
     try {
       const newPage = await createPdfPageFromImageFile(file, {
         sizeMode,
@@ -488,10 +490,10 @@ async function _executePdfPasteChoice() {
       hideBusy();
       await renderWorkspace();
       _scrollToWorkspacePage(newPage.id, false);
-      toast(`Added screenshot as Page ${insertIdx + 1}`);
+      toast(t("toasts.screenshotAddedPage", { page: insertIdx + 1 }));
     } catch (err) {
       hideBusy();
-      toast(`Failed to add screenshot page: ${err.message || err}`, "err", 4200);
+      toast(t("toasts.addPageFailed", { err: err.message || err }), "err", 4200);
     }
     return;
   }
@@ -501,7 +503,7 @@ async function _executePdfPasteChoice() {
   const targetPg = getPageById(targetPageId) || workspace.pages[0];
   if (!targetPg) {
     closePasteChoiceModal();
-    toast("No target page available", "err");
+    toast(t("toasts.noTargetPage"), "err");
     return;
   }
 
@@ -509,7 +511,7 @@ async function _executePdfPasteChoice() {
   const widthPct = clamp(Number($("#pc-width-num")?.value || $("#pc-width-range")?.value) || 50, 25, 100);
 
   closePasteChoiceModal();
-  showBusy("Placing screenshot…", "Preparing image overlay", 0.3);
+  showBusy(t("workspace.busyPlacingScreenshotTitle"), t("workspace.busyPlacingScreenshotSub"), 0.3);
   try {
     ensurePageModel(targetPg);
     const dataUrl = await _screenshotFileToPngDataUrl(file);
@@ -569,10 +571,10 @@ async function _executePdfPasteChoice() {
     await renderWorkspace();
     _scrollToWorkspacePage(targetPg.id, true);
     const pageNum = Math.max(1, workspace.pages.findIndex(p => p.id === targetPg.id) + 1);
-    toast(`Placed screenshot on Page ${pageNum} — drag or resize anytime`);
+    toast(t("toasts.screenshotPlaced", { page: pageNum }));
   } catch (err) {
     hideBusy();
-    toast(`Failed to place screenshot: ${err.message || err}`, "err", 4200);
+    toast(t("toasts.placeScreenshotFailed", { err: err.message || err }), "err", 4200);
   }
 }
 
@@ -588,43 +590,45 @@ async function _openNonPdfPasteFallbackModal(file) {
   const titleEl = backdrop.querySelector("#pc-modal-title");
   const bodyEl = backdrop.querySelector("#pc-modal-body");
   const footEl = backdrop.querySelector("#pc-modal-foot");
+  const closeBtn = backdrop.querySelector("#pc-close-btn");
+  if (closeBtn) closeBtn.setAttribute("aria-label", t("pasteModal.closeAria"));
 
-  titleEl.textContent = isZip ? "Add Screenshot to ZIP Bundle" : "Paste Screenshot";
+  titleEl.textContent = isZip ? t("pasteModal.titleZip") : t("pasteModal.titleNonPdf");
   _pastePrevFocus = document.activeElement;
   _pasteModalState = { file, dims, previewUrl, choice: isZip ? "zip" : "nonpdf" };
 
   bodyEl.innerHTML = `
     <div class="pc-preview-strip">
       <div class="pc-thumb-box">
-        <img src="${esc(previewUrl)}" alt="Pasted screenshot preview">
+        <img src="${esc(previewUrl)}" alt="${esc(t("pasteModal.titleNonPdf"))}">
       </div>
       <div class="pc-preview-meta">
         <div class="pc-meta-badges">
-          <span class="pc-dim-pill">${dims.width} × ${dims.height} px</span>
+          <span class="pc-dim-pill">${esc(t("pasteModal.dimensions", { width: dims.width, height: dims.height }))}</span>
           <span class="pc-size-pill">${fmtSize(file.size)}</span>
         </div>
         <div class="pc-name-row">
-          <label for="pc-name-inp">Archive Filename</label>
-          <input type="text" id="pc-name-inp" value="${esc(file.name)}" spellcheck="false">
+          <label for="pc-name-inp">${esc(t("pasteModal.archiveFilename"))}</label>
+          <input type="text" id="pc-name-inp" value="${esc(file.name)}" spellcheck="false" dir="auto">
         </div>
       </div>
     </div>
     <div class="pc-nonpdf-card">
       ${isZip
-        ? `Append this screenshot directly to your active <strong>ZIP bundle</strong> (${workspace.nonPdf?.zipEntries?.length || 0} current entries)?`
-        : `The current workspace is in <strong>${esc(workspace.format.toUpperCase())}</strong> format, which cannot directly embed raw screenshots. You can bundle the current output + this screenshot into a ZIP archive, or add the screenshot to the staging queue.`}
+        ? esc(t("pasteModal.zipPrompt", { count: workspace.nonPdf?.zipEntries?.length || 0 }))
+        : esc(t("pasteModal.nonPdfPrompt", { format: workspace.format.toUpperCase() }))}
     </div>
   `;
 
   footEl.innerHTML = isZip
     ? `
-      <button type="button" class="btn-outline" id="pc-cancel-btn">Cancel</button>
-      <button type="button" class="btn-primary" id="pc-zip-append-btn">${iconSvg("plus", 15)} <span>Add to ZIP Bundle</span></button>
+      <button type="button" class="btn-outline" id="pc-cancel-btn">${esc(t("pasteModal.cancel"))}</button>
+      <button type="button" class="btn-primary" id="pc-zip-append-btn">${iconSvg("plus", 15)} <span>${esc(t("pasteModal.addToZipBtn"))}</span></button>
     `
     : `
-      <button type="button" class="btn-outline" id="pc-cancel-btn">Cancel</button>
-      <button type="button" class="btn-outline" id="pc-queue-add-btn">Add to Staging Queue</button>
-      <button type="button" class="btn-primary" id="pc-bundle-zip-btn">Bundle in ZIP</button>
+      <button type="button" class="btn-outline" id="pc-cancel-btn">${esc(t("pasteModal.cancel"))}</button>
+      <button type="button" class="btn-outline" id="pc-queue-add-btn">${esc(t("pasteModal.addToQueueBtn"))}</button>
+      <button type="button" class="btn-primary" id="pc-bundle-zip-btn">${esc(t("pasteModal.bundleZipBtn"))}</button>
     `;
 
   $("#pc-cancel-btn").onclick = closePasteChoiceModal;
@@ -636,7 +640,7 @@ async function _openNonPdfPasteFallbackModal(file) {
       const entryName = cleanName(rawName, ext);
       closePasteChoiceModal();
 
-      showBusy("Updating ZIP bundle…", `Adding ${entryName}`, 0.35);
+      showBusy(t("workspace.busyUpdatingZipTitle"), t("workspace.busyAddingEntrySub", { name: entryName }), 0.35);
       try {
         const zip = await JSZip.loadAsync(workspace.nonPdf.blob);
         let uniqueName = entryName;
@@ -651,15 +655,15 @@ async function _openNonPdfPasteFallbackModal(file) {
         const newBlob = await zip.generateAsync({ type: "blob" });
         workspace.nonPdf.blob = newBlob;
         workspace.nonPdf.zipEntries = [...(workspace.nonPdf.zipEntries || []), { name: uniqueName, size: file.size }];
-        workspace.nonPdf.info = `Verified: ${workspace.nonPdf.zipEntries.length} entries`;
+        workspace.nonPdf.info = t("toasts.verifiedZipInfo", { count: workspace.nonPdf.zipEntries.length });
         workspace.nonPdfDirty = true;
         updateHistoryButtons();
         hideBusy();
         renderNonPdfView();
-        toast(`Added ${uniqueName} to ZIP bundle`);
+        toast(t("toasts.screenshotAddedZip", { name: uniqueName }));
       } catch (err) {
         hideBusy();
-        toast(`Failed to update ZIP: ${err.message || err}`, "err", 4200);
+        toast(t("toasts.zipUpdateFailed", { err: err.message || err }), "err", 4200);
       }
     };
   } else {
@@ -672,7 +676,7 @@ async function _openNonPdfPasteFallbackModal(file) {
         : new File([file], finalName, { type: file.type, lastModified: file.lastModified });
       closePasteChoiceModal();
       await addFiles([renamedFile]);
-      toast(`Added ${renamedFile.name} to staging queue`);
+      toast(t("toasts.screenshotAddedQueue", { name: renamedFile.name }));
     };
 
     $("#pc-bundle-zip-btn").onclick = async () => {
@@ -681,7 +685,7 @@ async function _openNonPdfPasteFallbackModal(file) {
       const imgEntryName = cleanName(rawName, ext);
       closePasteChoiceModal();
 
-      showBusy("Creating ZIP bundle…", `Packaging ${imgEntryName}`, 0.35);
+      showBusy(t("workspace.busyCreatingZipTitle"), t("workspace.busyPackagingSub", { name: imgEntryName }), 0.35);
       try {
         const curExt = workspace.format === "txt" ? outExt("txt") : workspace.format;
         const curFileName = cleanName($("#ws-fn").value || workspace.filename, curExt);
@@ -709,7 +713,7 @@ async function _openNonPdfPasteFallbackModal(file) {
         workspace.nonPdf = {
           format: "zip",
           blob: zipBlob,
-          info: `Verified: ${zipEntries.length} entries`,
+          info: t("toasts.verifiedZipInfo", { count: zipEntries.length }),
           zipEntries
         };
         workspace.nonPdfDirty = true;
@@ -719,10 +723,10 @@ async function _openNonPdfPasteFallbackModal(file) {
         updateHistoryButtons();
         hideBusy();
         renderWorkspace();
-        toast(`Bundled ${finalImgName} into ${zipName}`);
+        toast(t("toasts.screenshotBundledZip", { name: finalImgName, zipName }));
       } catch (err) {
         hideBusy();
-        toast(`ZIP bundle failed: ${err.message || err}`, "err", 4200);
+        toast(t("toasts.zipBundleFailed", { err: err.message || err }), "err", 4200);
       }
     };
   }
@@ -787,6 +791,6 @@ window.addEventListener("paste", async e => {
       await _openNonPdfPasteFallbackModal(file);
     }
   } catch (err) {
-    toast(`Paste screenshot failed: ${err.message || err}`, "err", 4200);
+    toast(t("toasts.pasteFailed", { err: err.message || err }), "err", 4200);
   }
 }, true);

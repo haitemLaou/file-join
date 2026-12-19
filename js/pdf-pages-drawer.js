@@ -55,13 +55,13 @@ async function renderRightDrawer() {
   bodyEl.innerHTML = "";
 
   if (workspace.rightDrawer === "pages") {
-    titleEl.textContent = `Pages (${workspace.pages.length})`;
+    titleEl.textContent = t("pagesDrawer.pagesHeading", { count: workspace.pages.length });
     renderPagesDrawerContent(headActEl, subheadEl, bodyEl);
   } else if (workspace.rightDrawer === "bookmarks") {
-    titleEl.textContent = "Bookmarks";
+    titleEl.textContent = t("pagesDrawer.bookmarksHeading");
     await renderBookmarksDrawerContent(headActEl, bodyEl);
   } else if (workspace.rightDrawer === "comments") {
-    titleEl.textContent = "Comments";
+    titleEl.textContent = t("pagesDrawer.commentsHeading");
     renderCommentsDrawerContent(headActEl, subheadEl, bodyEl);
   }
 }
@@ -71,16 +71,16 @@ async function renderRightDrawer() {
    ========================================================= */
 function renderPagesDrawerContent(headActEl, subheadEl, bodyEl) {
   headActEl.innerHTML = `
-    <button type="button" class="btn-icon btn-xs" id="pd-add-btn" title="Insert page or file">${iconSvg("plus", 14)}</button>
-    <button type="button" class="btn-icon btn-xs" id="pd-more-btn" title="Page actions">${iconSvg("more-horizontal", 14)}</button>
+    <button type="button" class="btn-icon btn-xs" id="pd-add-btn" title="${esc(t("pagesDrawer.insertPageOrFileTitle"))}">${iconSvg("plus", 14)}</button>
+    <button type="button" class="btn-icon btn-xs" id="pd-more-btn" title="${esc(t("pagesDrawer.pageActionsTitle"))}">${iconSvg("more-horizontal", 14)}</button>
   `;
 
   subheadEl.classList.remove("hide");
   const selCount = workspace.selectedPageIds.length;
   subheadEl.innerHTML = `
-    <span class="sub" style="font-weight:600;white-space:nowrap">Size</span>
+    <span class="sub" style="font-weight:600;white-space:nowrap">${esc(t("pagesDrawer.sizeLabel"))}</span>
     <input type="range" id="pd-size-slider" min="96" max="204" value="${workspace.pagesDrawerThumbW}" style="flex:1;accent-color:var(--blue)">
-    ${selCount ? `<span class="count-badge" style="font-size:11px">${selCount} sel</span>` : ""}
+    ${selCount ? `<span class="count-badge" style="font-size:11px">${esc(t("pagesDrawer.selectedBadge", { count: selCount }))}</span>` : ""}
   `;
 
   $("#pd-add-btn").onclick = e => {
@@ -104,7 +104,7 @@ function renderPagesDrawerContent(headActEl, subheadEl, bodyEl) {
   };
 
   if (!workspace.pages.length) {
-    bodyEl.innerHTML = `<div class="sub" style="text-align:center;padding:24px 8px">No pages in document.</div>`;
+    bodyEl.innerHTML = `<div class="sub" style="text-align:center;padding:24px 8px">${esc(t("pagesDrawer.noPages"))}</div>`;
     return;
   }
 
@@ -125,18 +125,19 @@ function renderPagesDrawerContent(headActEl, subheadEl, bodyEl) {
     item.dataset.pageId = pg.id;
 
     const canDeletePage = workspace.pages.length > 1;
+    const delTitle = canDeletePage ? t("workspace.deletePageNTitle", { page: idx + 1 }) : t("confirm.lastPageTooltip");
     item.innerHTML = `
       <div class="drawer-thumb-wrap">
         <div class="drawer-thumb-sheet" data-aspect="${aspect.toFixed(4)}" style="width:${wPx}px;height:${hPx}px">
-          <input type="checkbox" class="drawer-page-chk" ${selectedSet.has(pg.id) ? "checked" : ""} aria-label="Select page ${idx + 1}">
+          <input type="checkbox" class="drawer-page-chk" ${selectedSet.has(pg.id) ? "checked" : ""} aria-label="${esc(t("pagesDrawer.selectPageAria", { page: idx + 1 }))}">
           <canvas data-drawer-thumb="${pg.id}"></canvas>
         </div>
         <span class="drawer-page-num">${idx + 1}</span>
       </div>
       <div class="drawer-mini-actions">
-        <button type="button" class="drawer-mini-btn rot-cw" title="Rotate 90° CW">${iconSvg("rotate-cw", 12)}</button>
-        <button type="button" class="drawer-mini-btn rot-ccw" title="Rotate 90° CCW">${iconSvg("rotate-ccw", 12)}</button>
-        <button type="button" class="drawer-mini-btn del" ${!canDeletePage ? "disabled" : ""} title="${canDeletePage ? `Delete Page ${idx + 1}` : "Cannot delete the only remaining page"}" aria-label="${canDeletePage ? `Delete Page ${idx + 1}` : "Cannot delete the only remaining page"}">${iconSvg("trash-2", 12)}</button>
+        <button type="button" class="drawer-mini-btn rot-cw" title="${esc(t("pagesDrawer.rotCwTitle"))}">${iconSvg("rotate-cw", 12)}</button>
+        <button type="button" class="drawer-mini-btn rot-ccw" title="${esc(t("pagesDrawer.rotCcwTitle"))}">${iconSvg("rotate-ccw", 12)}</button>
+        <button type="button" class="drawer-mini-btn del" ${!canDeletePage ? "disabled" : ""} title="${esc(delTitle)}" aria-label="${esc(delTitle)}">${iconSvg("trash-2", 12)}</button>
       </div>
     `;
 
@@ -240,38 +241,38 @@ function openPagesOverflowMenu(anchorEl) {
   const allSel = selCount === workspace.pages.length && workspace.pages.length > 0;
 
   pop.innerHTML = `
-    <div class="popover-title">Page Actions</div>
+    <div class="popover-title">${esc(t("pagesDrawer.pageActionsPopTitle"))}</div>
     <button type="button" class="popover-item" id="pom-rev">
       ${iconSvg("arrow-up-down", 14)}
-      <div class="pop-item-title">Reverse Order</div>
+      <div class="pop-item-title">${esc(t("pagesDrawer.reverseOrder"))}</div>
     </button>
     <button type="button" class="popover-item" id="pom-selall">
       ${iconSvg("check-square", 14)}
-      <div class="pop-item-title">${allSel ? "Deselect All" : "Select All"}</div>
+      <div class="pop-item-title">${esc(allSel ? t("pagesDrawer.deselectAll") : t("pagesDrawer.selectAll"))}</div>
     </button>
     ${selCount ? `
       <button type="button" class="popover-item" id="pom-rot">
         ${iconSvg("rotate-cw", 14)}
-        <div class="pop-item-title">Rotate Selected (${selCount})</div>
+        <div class="pop-item-title">${esc(t("pagesDrawer.rotateSelected", { count: selCount }))}</div>
       </button>
     ` : ""}
     <button type="button" class="popover-item" id="pom-ext">
       ${iconSvg("scissors", 14)}
-      <div class="pop-item-title">Extract ${selCount ? `Selected (${selCount})` : "Pages…"}</div>
+      <div class="pop-item-title">${esc(selCount ? t("pagesDrawer.extractSelected", { count: selCount }) : t("pagesDrawer.extractPages"))}</div>
     </button>
     ${selCount ? (() => {
       const onlyOne = workspace.pages.length <= 1;
       const allSelected = selCount >= workspace.pages.length;
       const delDisabled = onlyOne || allSelected;
       const delTitle = onlyOne
-        ? "Cannot delete the only remaining page"
+        ? t("confirm.lastPageTooltip")
         : allSelected
-          ? "Cannot delete all pages — at least 1 page must remain"
-          : `Delete ${selCount} selected pages`;
+          ? t("confirm.keepOnePageTooltip")
+          : t("confirm.deletePagesTitle", { count: selCount });
       return `
-      <button type="button" class="popover-item" id="pom-del" style="color:var(--err)" ${delDisabled ? "disabled" : ""} title="${delTitle}">
+      <button type="button" class="popover-item" id="pom-del" style="color:var(--err)" ${delDisabled ? "disabled" : ""} title="${esc(delTitle)}">
         ${iconSvg("trash-2", 14)}
-        <div class="pop-item-title">Delete Selected (${selCount})</div>
+        <div class="pop-item-title">${esc(t("pagesDrawer.deleteSelected", { count: selCount }))}</div>
       </button>
     `;
     })() : ""}
@@ -279,7 +280,8 @@ function openPagesOverflowMenu(anchorEl) {
 
   pop.classList.remove("hide");
   const r = anchorEl.getBoundingClientRect();
-  pop.style.left = `${clamp(r.right - 220, 10, window.innerWidth - 254)}px`;
+  const isRtl = document.documentElement.dir === "rtl";
+  pop.style.left = `${clamp(isRtl ? r.left : r.right - 220, 10, window.innerWidth - 254)}px`;
   pop.style.top = `${r.bottom + 6}px`;
 
   $("#pom-rev").onclick = async () => {
@@ -287,7 +289,7 @@ function openPagesOverflowMenu(anchorEl) {
     if (reverseWorkspacePages()) {
       updateHistoryButtons();
       await renderWorkspace();
-      toast("Reversed page order");
+      toast(t("toasts.reversedPages"));
     }
   };
   $("#pom-selall").onclick = () => {
@@ -328,12 +330,12 @@ function openPagesOverflowMenu(anchorEl) {
    2. Bookmarks / PDF Outline Drawer
    ========================================================= */
 async function renderBookmarksDrawerContent(headActEl, bodyEl) {
-  headActEl.innerHTML = `<button type="button" class="btn-outline btn-xs" id="bm-add-cur" title="Bookmark current page">${iconSvg("plus", 12)} Add</button>`;
+  headActEl.innerHTML = `<button type="button" class="btn-outline btn-xs" id="bm-add-cur" title="${esc(t("pagesDrawer.bookmarkCurrentTitle"))}">${iconSvg("plus", 12)} ${esc(t("pagesDrawer.addBookmarkBtn"))}</button>`;
   $("#bm-add-cur").onclick = () => {
     const pgIdx = Math.max(0, workspace.pages.findIndex(p => p.id === workspace.activePageId));
     const pg = workspace.pages[pgIdx];
     if (!pg) return;
-    const title = prompt("Bookmark label:", `Page ${pgIdx + 1}`);
+    const title = prompt(t("pagesDrawer.bookmarkPrompt"), t("pagesDrawer.pageLabel", { page: pgIdx + 1 }));
     if (!title || !title.trim()) return;
     pushHistory();
     workspace.customBookmarks.push({ id: nextId("bm"), title: title.trim(), pageId: pg.id });
@@ -341,7 +343,7 @@ async function renderBookmarksDrawerContent(headActEl, bodyEl) {
     renderRightDrawer();
   };
 
-  bodyEl.innerHTML = `<div class="sub" style="padding:12px">Loading document outline…</div>`;
+  bodyEl.innerHTML = `<div class="sub" style="padding:12px">${esc(t("pagesDrawer.loadingOutline"))}</div>`;
   const outline = await extractWorkspaceOutlines();
   if (workspace.rightDrawer !== "bookmarks") return;
 
@@ -351,7 +353,7 @@ async function renderBookmarksDrawerContent(headActEl, bodyEl) {
   if (custom.length) {
     const lbl = document.createElement("div");
     lbl.className = "lp-section-label";
-    lbl.textContent = "Custom Bookmarks";
+    lbl.textContent = t("pagesDrawer.customBookmarks");
     bodyEl.appendChild(lbl);
 
     for (const bm of custom) {
@@ -371,10 +373,10 @@ async function renderBookmarksDrawerContent(headActEl, bodyEl) {
       del.innerHTML = iconSvg("x", 12);
       del.onclick = async () => {
         const ok = await showConfirmDialog({
-          title: `Delete bookmark "${bm.title}"?`,
-          message: "This custom bookmark will be removed. You can still restore it with Undo (Ctrl+Z).",
-          confirmText: "Delete",
-          cancelText: "Cancel",
+          title: t("confirm.deleteBookmarkTitle", { title: bm.title }),
+          message: t("confirm.deleteBookmarkMsg"),
+          confirmText: t("confirm.delete"),
+          cancelText: t("confirm.cancel"),
           variant: "danger",
           icon: "trash-2"
         });
@@ -383,7 +385,7 @@ async function renderBookmarksDrawerContent(headActEl, bodyEl) {
         workspace.customBookmarks = workspace.customBookmarks.filter(x => x.id !== bm.id);
         updateHistoryButtons();
         renderRightDrawer();
-        showWorkspaceUndoToast("Bookmark deleted");
+        showWorkspaceUndoToast(t("toasts.bookmarkDeleted"));
       };
       row.appendChild(btn);
       row.appendChild(del);
@@ -394,14 +396,14 @@ async function renderBookmarksDrawerContent(headActEl, bodyEl) {
   const pdfLbl = document.createElement("div");
   pdfLbl.className = "lp-section-label";
   pdfLbl.style.marginTop = custom.length ? "10px" : "0";
-  pdfLbl.textContent = "PDF Outline";
+  pdfLbl.textContent = t("pagesDrawer.pdfOutline");
   bodyEl.appendChild(pdfLbl);
 
   if (!outline.length) {
     const empty = document.createElement("div");
     empty.className = "sub";
     empty.style.padding = "8px 4px";
-    empty.textContent = "This PDF has no embedded bookmarks. Click + Add above to bookmark pages.";
+    empty.textContent = t("pagesDrawer.noOutline");
     bodyEl.appendChild(empty);
     return;
   }
@@ -411,7 +413,7 @@ async function renderBookmarksDrawerContent(headActEl, bodyEl) {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "outline-item";
-      btn.style.paddingLeft = `${8 + it.depth * 14}px`;
+      btn.style.paddingInlineStart = `${8 + it.depth * 14}px`;
       btn.innerHTML = `<span>${esc(it.title)}</span><span class="sub">${it.pageNum ? `p.${it.pageNum}` : ""}</span>`;
       btn.onclick = () => {
         if (it.pageNum) jumpToPageNumber(it.pageNum);
@@ -427,18 +429,18 @@ async function renderBookmarksDrawerContent(headActEl, bodyEl) {
    3. Comments List Drawer
    ========================================================= */
 function renderCommentsDrawerContent(headActEl, subheadEl, bodyEl) {
-  headActEl.innerHTML = `<button type="button" class="btn-outline btn-xs" id="cm-add-mode">${iconSvg("plus", 12)} Add</button>`;
+  headActEl.innerHTML = `<button type="button" class="btn-outline btn-xs" id="cm-add-mode">${iconSvg("plus", 12)} ${esc(t("pagesDrawer.addBookmarkBtn"))}</button>`;
   $("#cm-add-mode").onclick = () => {
     setActiveStudioTool("comment");
-    toast("Click anywhere on a page to pin a comment");
+    toast(t("toasts.clickPageComment"));
   };
 
   subheadEl.classList.remove("hide");
   subheadEl.innerHTML = `
     <div class="segmented segmented-xs" id="cm-filter-seg" style="width:100%;justify-content:center">
-      <button type="button" class="seg-btn ${_commentsFilter === "all" ? "active" : ""}" data-cmf="all">All</button>
-      <button type="button" class="seg-btn ${_commentsFilter === "open" ? "active" : ""}" data-cmf="open">Open</button>
-      <button type="button" class="seg-btn ${_commentsFilter === "resolved" ? "active" : ""}" data-cmf="resolved">Resolved</button>
+      <button type="button" class="seg-btn ${_commentsFilter === "all" ? "active" : ""}" data-cmf="all">${esc(t("pagesDrawer.filterAll"))}</button>
+      <button type="button" class="seg-btn ${_commentsFilter === "open" ? "active" : ""}" data-cmf="open">${esc(t("pagesDrawer.filterOpen"))}</button>
+      <button type="button" class="seg-btn ${_commentsFilter === "resolved" ? "active" : ""}" data-cmf="resolved">${esc(t("pagesDrawer.filterResolved"))}</button>
     </div>
   `;
   $("#cm-filter-seg").addEventListener("click", e => {
@@ -458,7 +460,7 @@ function renderCommentsDrawerContent(headActEl, subheadEl, bodyEl) {
   });
 
   if (!all.length) {
-    bodyEl.innerHTML = `<div class="sub" style="text-align:center;padding:24px 10px">No comments yet. Use the Comment pin tool on the left pill or click + Add above.</div>`;
+    bodyEl.innerHTML = `<div class="sub" style="text-align:center;padding:24px 10px">${esc(t("pagesDrawer.noComments"))}</div>`;
     return;
   }
 
@@ -467,13 +469,13 @@ function renderCommentsDrawerContent(headActEl, subheadEl, bodyEl) {
     card.className = "comment-card" + (entry.cm.resolved ? " resolved" : "");
     card.innerHTML = `
       <div class="comment-card-head">
-        <span><strong>Page ${entry.pageNum}</strong> · ${esc(entry.cm.createdAt || "")}</span>
+        <span><strong>${esc(t("pagesDrawer.pageLabel", { page: entry.pageNum }))}</strong> · ${esc(entry.cm.createdAt || "")}</span>
         <div class="row" style="gap:3px">
-          <button type="button" class="btn-icon btn-xs cm-res" title="${entry.cm.resolved ? "Reopen" : "Resolve"}">${iconSvg("check", 12)}</button>
-          <button type="button" class="btn-icon btn-xs cm-del" title="Delete">${iconSvg("trash-2", 12)}</button>
+          <button type="button" class="btn-icon btn-xs cm-res" title="${esc(entry.cm.resolved ? t("edit.reopen") : t("edit.resolve"))}">${iconSvg("check", 12)}</button>
+          <button type="button" class="btn-icon btn-xs cm-del" title="${esc(t("edit.deleteBtnTitle"))}">${iconSvg("trash-2", 12)}</button>
         </div>
       </div>
-      <div class="comment-card-body">${entry.cm.text ? esc(entry.cm.text) : '<span class="muted">(Empty comment — click to edit)</span>'}</div>
+      <div class="comment-card-body" dir="auto">${entry.cm.text ? esc(entry.cm.text) : `<span class="muted">${esc(t("pagesDrawer.emptyComment"))}</span>`}</div>
     `;
 
     card.addEventListener("click", async e => {

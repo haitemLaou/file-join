@@ -3,14 +3,16 @@
 const SKIP_SYSTEM_FILENAMES = new Set([".ds_store", "thumbs.db", "desktop.ini"]);
 
 const FOLDER_FORMAT_META = {
-  pdf:   { key: "pdf",   label: "PDF",          chipCls: "chip-pdf" },
-  img:   { key: "img",   label: "Images",       chipCls: "chip-img" },
-  txt:   { key: "txt",   label: "Text",         chipCls: "chip-txt" },
-  xls:   { key: "xls",   label: "Spreadsheets", chipCls: "chip-xls" },
-  csv:   { key: "csv",   label: "CSV",          chipCls: "chip-xls" },
-  docx:  { key: "docx",  label: "DOCX",         chipCls: "chip-doc" },
-  other: { key: "other", label: "Other",        chipCls: "chip-zip" }
+  pdf:   { key: "pdf",   labelKey: "folderImport.fmtPdf",   chipCls: "chip-pdf" },
+  img:   { key: "img",   labelKey: "folderImport.fmtImg",   chipCls: "chip-img" },
+  txt:   { key: "txt",   labelKey: "folderImport.fmtTxt",   chipCls: "chip-txt" },
+  xls:   { key: "xls",   labelKey: "folderImport.fmtXls",   chipCls: "chip-xls" },
+  csv:   { key: "csv",   labelKey: "folderImport.fmtCsv",   chipCls: "chip-xls" },
+  docx:  { key: "docx",  labelKey: "folderImport.fmtDocx",  chipCls: "chip-doc" },
+  other: { key: "other", labelKey: "folderImport.fmtOther", chipCls: "chip-zip" }
 };
+const FOLDER_LOOSE_KEY = "__LOOSE_FILES__";
+const FOLDER_DEFAULT_KEY = "__DEFAULT_FOLDER__";
 
 const FOLDER_FORMAT_ORDER = ["pdf", "img", "txt", "xls", "csv", "docx", "other"];
 
@@ -177,13 +179,13 @@ function collectFolderInputEntries(fileList) {
     }
     const meta = buildFolderFileMeta(file);
     if (!meta.fromDirectory && file.webkitRelativePath) {
-      meta.folderName = file.webkitRelativePath.split("/")[0] || "Selected Folder";
+      meta.folderName = file.webkitRelativePath.split("/")[0] || t("folderImport.defaultFolderName");
       meta.subfolderPath = meta.folderName;
       meta.fromDirectory = true;
     }
     if (!meta.fromDirectory) {
-      meta.folderName = "Selected Folder";
-      meta.subfolderPath = "Selected Folder";
+      meta.folderName = t("folderImport.defaultFolderName");
+      meta.subfolderPath = meta.folderName;
       meta.fromDirectory = true;
     }
     if (meta.folderName) rootSet.add(meta.folderName);
@@ -235,29 +237,32 @@ function filterFolderItemsByQuery(items, query) {
 }
 
 function getCompatibleSummaryForFolder(checkedItems, mode) {
-  if (!checkedItems.length) return "No files selected";
+  if (!checkedItems.length) return t("folderImport.compatNone");
   if (mode === "workspace") {
     const supported = checkedItems.filter(it => ["pdf", "img", "txt", "csv"].includes(it.detected.kind) && !it.detected.bad);
-    if (!supported.length) return "None of the selected files are supported in PDF Studio";
+    if (!supported.length) return t("folderImport.compatWsNone");
     if (supported.length < checkedItems.length) {
-      return `${supported.length} supported in PDF Studio (${checkedItems.length - supported.length} skipped)`;
+      return t("folderImport.compatWsPartial", {
+        supported: supported.length,
+        skipped: checkedItems.length - supported.length
+      });
     }
-    return `All ${supported.length} selected files ready for PDF Studio`;
+    return t("folderImport.compatWsAll", { count: supported.length });
   }
 
   const kinds = new Set(checkedItems.map(it => it.detected.kind));
   const allIn = allowed => checkedItems.length > 0 && [...kinds].every(k => allowed.includes(k));
   const compat = [];
-  if (allIn(["pdf", "img"])) compat.push("PDF");
-  if (allIn(["txt", "csv"])) compat.push("Text");
+  if (allIn(["pdf", "img"])) compat.push(t("folderImport.fmtPdf"));
+  if (allIn(["txt", "csv"])) compat.push(t("folderImport.fmtTxt"));
   if (allIn(["xls", "csv"])) compat.push("XLSX");
-  if (allIn(["csv"])) compat.push("CSV");
-  if (allIn(["docx"])) compat.push("DOCX");
+  if (allIn(["csv"])) compat.push(t("folderImport.fmtCsv"));
+  if (allIn(["docx"])) compat.push(t("folderImport.fmtDocx"));
 
   if (compat.length) {
-    return `Compatible: ${compat.join(", ")}, ZIP`;
+    return t("folderImport.compatTypes", { list: compat.join(", ") });
   }
-  return "Mixed formats — compatible with ZIP archive";
+  return t("folderImport.compatZipOnly");
 }
 
 function getSortedCheckedFolderItems(state = activeFolderModalState) {
@@ -279,13 +284,13 @@ async function openFolderImportModal(entries, options = {}) {
   const skippedSystem = options.skippedSystem || 0;
 
   if (!validEntries.length) {
-    const extra = skippedSystem ? ` (${skippedSystem} OS/temp files ignored)` : "";
-    toast(`No importable files found in folder${extra}.`, "err", 3800);
+    const extra = skippedSystem ? t("toasts.folderIgnoredSys", { count: skippedSystem }) : "";
+    toast(t("toasts.noImportableFiles", { extra }), "err", 3800);
     return;
   }
 
   const useBusy = validEntries.length > 40;
-  if (useBusy) showBusy("Scanning folder…", `Inspecting ${validEntries.length} files`, 0.15);
+  if (useBusy) showBusy(t("workspace.busyScanningFolder"), t("workspace.busyInspectingFiles", { count: validEntries.length }), 0.15);
 
   let detectedItems;
   try {
@@ -310,11 +315,15 @@ async function openFolderImportModal(entries, options = {}) {
   const rootFolders = (options.rootFolders && options.rootFolders.length)
     ? options.rootFolders
     : [...new Set(detectedItems.map(it => it.folderName).filter(Boolean))];
-  const displayFolderName = rootFolders.length === 1
+  const resolveDisplayFolderName = () => rootFolders.length === 1
     ? rootFolders[0]
     : rootFolders.length > 1
-      ? `${rootFolders.length} Folders (${rootFolders.slice(0, 2).join(", ")}${rootFolders.length > 2 ? "…" : ""})`
-      : "Selected Folder";
+      ? t("folderImport.multiFolderName", {
+          count: rootFolders.length,
+          names: `${rootFolders.slice(0, 2).join(", ")}${rootFolders.length > 2 ? "…" : ""}`
+        })
+      : t("folderImport.defaultFolderName");
+  const displayFolderName = resolveDisplayFolderName();
 
   const totalSize = detectedItems.reduce((sum, it) => sum + (it.size || 0), 0);
   const mode = options.mode === "workspace" ? "workspace" : "staging";
@@ -323,6 +332,7 @@ async function openFolderImportModal(entries, options = {}) {
   const state = {
     mode,
     insertAt: insertAtPos,
+    rootFolders,
     folderTitle: displayFolderName,
     skippedSystem,
     totalSize,
@@ -337,20 +347,26 @@ async function openFolderImportModal(entries, options = {}) {
   activeFolderModalState = state;
 
   const hasAnyNested = state.items.some(it => it.isNested);
+  const formatFolderStats = () => {
+    const baseStats = tp("folderImport.statsBase", state.items.length, { size: fmtSize(totalSize) });
+    const sysStats = skippedSystem ? tp("folderImport.statsSystem", skippedSystem) : "";
+    return `${baseStats}${sysStats}`;
+  };
+  state.formatFolderStats = formatFolderStats;
+  state.resolveDisplayFolderName = resolveDisplayFolderName;
+
   const bodyHtml = `
     <div class="fi-header-bar">
       <div class="fi-folder-meta">
         <span class="fi-folder-ico">${iconSvg("folder-open", 18)}</span>
         <div>
-          <div class="fi-folder-name" title="${esc(displayFolderName)}">${esc(displayFolderName)}</div>
-          <div class="fi-folder-stats">
-            ${state.items.length} file${state.items.length === 1 ? "" : "s"} · ${fmtSize(totalSize)}${skippedSystem ? ` · ${skippedSystem} system file${skippedSystem === 1 ? "" : "s"} skipped` : ""}
-          </div>
+          <div class="fi-folder-name" id="fi-folder-name" title="${esc(displayFolderName)}">${esc(displayFolderName)}</div>
+          <div class="fi-folder-stats" id="fi-folder-stats">${esc(formatFolderStats())}</div>
         </div>
       </div>
-      <label class="fi-subfolder-toggle" title="Include files inside nested subfolders">
+      <label class="fi-subfolder-toggle" title="${esc(t("folderImport.includeSubfoldersTitle"))}" data-i18n-title="folderImport.includeSubfoldersTitle">
         <input type="checkbox" id="fi-include-sub" checked>
-        <span>Include subfolders${hasAnyNested ? "" : " (none)"}</span>
+        <span data-i18n="${hasAnyNested ? "folderImport.includeSubfolders" : "folderImport.includeSubfoldersNone"}">${esc(hasAnyNested ? t("folderImport.includeSubfolders") : t("folderImport.includeSubfoldersNone"))}</span>
       </label>
     </div>
 
@@ -359,17 +375,17 @@ async function openFolderImportModal(entries, options = {}) {
     <div class="fi-controls-bar">
       <div class="fi-search-wrap">
         <span class="ico-slot muted">${iconSvg("search", 14)}</span>
-        <input type="text" id="fi-search" class="fi-search-inp" placeholder="Filter by filename or path (e.g. chapter, TP)…">
-        <button type="button" class="btn-outline btn-xs" id="fi-select-matching" title="Select only files matching current filter">Select matching</button>
+        <input type="text" id="fi-search" class="fi-search-inp" placeholder="${esc(t("folderImport.searchPlaceholder"))}" data-i18n-placeholder="folderImport.searchPlaceholder" dir="auto">
+        <button type="button" class="btn-outline btn-xs" id="fi-select-matching" title="${esc(t("folderImport.selectMatchingTitle"))}" data-i18n="folderImport.selectMatching" data-i18n-title="folderImport.selectMatchingTitle">${esc(t("folderImport.selectMatching"))}</button>
       </div>
       <label class="fi-sort-wrap">
-        <span class="sub">Sort:</span>
+        <span class="sub" data-i18n="folderImport.sortLabel">${esc(t("folderImport.sortLabel"))}</span>
         <select id="fi-sort" class="fi-sort-sel">
-          <option value="natural">Natural Name (A → Z)</option>
-          <option value="name-desc">Name (Z → A)</option>
-          <option value="path">Folder Path</option>
-          <option value="type">File Type</option>
-          <option value="date">Date Modified</option>
+          <option value="natural" data-i18n="folderImport.sortNatural">${esc(t("folderImport.sortNatural"))}</option>
+          <option value="name-desc" data-i18n="folderImport.sortNameDesc">${esc(t("folderImport.sortNameDesc"))}</option>
+          <option value="path" data-i18n="folderImport.sortPath">${esc(t("folderImport.sortPath"))}</option>
+          <option value="type" data-i18n="folderImport.sortType">${esc(t("folderImport.sortType"))}</option>
+          <option value="date" data-i18n="folderImport.sortDate">${esc(t("folderImport.sortDate"))}</option>
         </select>
       </label>
     </div>
@@ -385,8 +401,8 @@ async function openFolderImportModal(entries, options = {}) {
           <div class="fi-compat" id="fi-compat-hint"></div>
         </div>
         <div class="row">
-          <button type="button" class="btn-outline" id="fi-cancel-btn">Cancel</button>
-          <button type="button" class="btn-primary" id="fi-merge-btn">Insert Selected Pages</button>
+          <button type="button" class="btn-outline" id="fi-cancel-btn" data-i18n="folderImport.cancel">${esc(t("folderImport.cancel"))}</button>
+          <button type="button" class="btn-primary" id="fi-merge-btn" data-i18n="folderImport.insertSelectedPages">${esc(t("folderImport.insertSelectedPages"))}</button>
         </div>
       </div>
     `
@@ -397,15 +413,15 @@ async function openFolderImportModal(entries, options = {}) {
           <div class="fi-compat" id="fi-compat-hint"></div>
         </div>
         <div class="row">
-          <button type="button" class="btn-outline" id="fi-cancel-btn">Cancel</button>
-          <button type="button" class="btn-outline" id="fi-add-btn">Add Selected to Queue</button>
-          <button type="button" class="btn-primary" id="fi-merge-btn">Merge Selected Now</button>
+          <button type="button" class="btn-outline" id="fi-cancel-btn" data-i18n="folderImport.cancel">${esc(t("folderImport.cancel"))}</button>
+          <button type="button" class="btn-outline" id="fi-add-btn" data-i18n="folderImport.addSelectedToQueue">${esc(t("folderImport.addSelectedToQueue"))}</button>
+          <button type="button" class="btn-primary" id="fi-merge-btn" data-i18n="folderImport.mergeSelectedNow">${esc(t("folderImport.mergeSelectedNow"))}</button>
         </div>
       </div>
     `;
 
   openStudioModal(
-    mode === "workspace" ? "Import Folder into Document" : "Folder Import & Group Picker",
+    mode === "workspace" ? t("folderImport.modalTitleWorkspace") : t("folderImport.modalTitleStaging"),
     bodyHtml,
     footHtml
   );
@@ -413,6 +429,37 @@ async function openFolderImportModal(entries, options = {}) {
 
   bindFolderModalEvents(state);
   renderFolderModalDynamic(state);
+}
+
+function refreshOpenFolderModalLanguage() {
+  if (!activeFolderModalState) return;
+  const st = activeFolderModalState;
+  const titleEl = $("#studio-modal-title");
+  if (titleEl) {
+    titleEl.textContent = st.mode === "workspace"
+      ? t("folderImport.modalTitleWorkspace")
+      : t("folderImport.modalTitleStaging");
+  }
+  const fnEl = $("#fi-folder-name");
+  if (fnEl && typeof st.resolveDisplayFolderName === "function") {
+    const nm = st.resolveDisplayFolderName();
+    fnEl.textContent = nm;
+    fnEl.title = nm;
+  }
+  const statsEl = $("#fi-folder-stats");
+  if (statsEl && typeof st.formatFolderStats === "function") {
+    statsEl.textContent = st.formatFolderStats();
+  }
+  applyTranslations($("#studio-modal"));
+  renderFolderModalDynamic(st);
+  if (isFolderPreviewOpen()) {
+    applyTranslations($("#fi-preview-backdrop"));
+    const item = st.items.find(it => it.uid === activeFolderPreviewState.uid);
+    if (item) {
+      updatePreviewHeaderAndFooter(st, item);
+      renderActivePreviewBody(item, activeFolderPreviewState);
+    }
+  }
 }
 
 function renderFolderModalDynamic(state) {
@@ -431,20 +478,21 @@ function renderFolderModalDynamic(state) {
       .filter(k => counts.has(k))
       .map(k => {
         const meta = FOLDER_FORMAT_META[k];
+        const label = t(meta.labelKey);
         const grpItems = scoped.filter(it => it.formatKey === k);
         const nonGrpChecked = scoped.some(it => it.formatKey !== k && it.checked);
         const onlyThisActive = grpItems.length > 0 && grpItems.every(it => it.checked) && !nonGrpChecked;
         return `
-          <button type="button" class="fi-fmt-chip ${meta.chipCls} ${onlyThisActive ? "active" : ""}" data-fmt-group="${k}" title="Select only ${meta.label} files (click again to deselect)">
-            <span>${esc(meta.label)}</span>
+          <button type="button" class="fi-fmt-chip ${meta.chipCls} ${onlyThisActive ? "active" : ""}" data-fmt-group="${k}" title="${esc(t("folderImport.chipTitle", { label }))}">
+            <span>${esc(label)}</span>
             <span class="fi-chip-cnt">(${counts.get(k)})</span>
           </button>`;
       }).join("");
 
     groupBar.innerHTML = `
       <div class="fi-quick-acts">
-        <button type="button" class="btn-outline btn-xs" id="fi-select-all">Select All</button>
-        <button type="button" class="btn-outline btn-xs" id="fi-deselect-all">Deselect All</button>
+        <button type="button" class="btn-outline btn-xs" id="fi-select-all">${esc(t("folderImport.selectAll"))}</button>
+        <button type="button" class="btn-outline btn-xs" id="fi-deselect-all">${esc(t("folderImport.deselectAll"))}</button>
       </div>
       <div class="fi-fmt-chips" id="fi-group-chips">${chipsHtml}</div>
     `;
@@ -456,15 +504,15 @@ function renderFolderModalDynamic(state) {
     const prevScrollTop = listWrap.scrollTop || 0;
     if (!displayed.length) {
       state.lastDisplayedUids = [];
-      listWrap.innerHTML = `<div class="fi-empty">No files match the current filter criteria.</div>`;
+      listWrap.innerHTML = `<div class="fi-empty">${esc(t("folderImport.emptyMatch"))}</div>`;
     } else {
-      const subfoldersPresent = [...new Set(displayed.map(it => it.subfolderPath || "Loose files"))];
+      const subfoldersPresent = [...new Set(displayed.map(it => it.subfolderPath || FOLDER_LOOSE_KEY))];
       const showSubfolderHeaders = subfoldersPresent.length > 1 || (state.items.some(it => it.isNested) && displayed.some(it => it.isNested));
 
       if (showSubfolderHeaders) {
         const groups = new Map();
         for (const it of displayed) {
-          const key = it.subfolderPath || "Loose files";
+          const key = it.subfolderPath || FOLDER_LOOSE_KEY;
           if (!groups.has(key)) groups.set(key, []);
           groups.get(key).push(it);
         }
@@ -476,6 +524,8 @@ function renderFolderModalDynamic(state) {
           const collapsed = state.collapsedSubfolders.has(subKey);
           const allSubChecked = groupItems.every(it => it.checked);
           const someSubChecked = groupItems.some(it => it.checked);
+          const displaySub = subKey === FOLDER_LOOSE_KEY ? t("folderImport.looseFiles") : subKey;
+          const actLabel = collapsed ? t("folderImport.expand") : t("folderImport.collapse");
           if (!collapsed) {
             for (const item of groupItems) visualUids.push(item.uid);
           }
@@ -483,13 +533,13 @@ function renderFolderModalDynamic(state) {
           return `
             <div class="fi-subfolder-block" data-sub-group="${esc(subKey)}">
               <div class="fi-subfolder-head">
-                <button type="button" class="fi-collapse-btn" data-toggle-sub="${esc(subKey)}" aria-label="${collapsed ? "Expand" : "Collapse"} subfolder">
+                <button type="button" class="fi-collapse-btn" data-toggle-sub="${esc(subKey)}" aria-label="${esc(t("folderImport.toggleSubfolderAria", { action: actLabel }))}">
                   ${iconSvg(collapsed ? "chevron-right" : "chevron-down", 14)}
                 </button>
                 <label class="fi-sub-label">
                   <input type="checkbox" class="fi-sub-check" data-sub-check="${esc(subKey)}" ${allSubChecked ? "checked" : ""} data-indeterminate="${someSubChecked && !allSubChecked ? "1" : "0"}">
                   <span class="ico-slot" style="color:var(--blue)">${iconSvg("folder", 14)}</span>
-                  <span class="fi-sub-name" title="${esc(subKey)}">${esc(subKey)}</span>
+                  <span class="fi-sub-name" title="${esc(displaySub)}">${esc(displaySub)}</span>
                 </label>
                 <span class="fi-sub-count">${groupItems.filter(it => it.checked).length}/${groupItems.length}</span>
               </div>
@@ -515,7 +565,11 @@ function renderFolderModalDynamic(state) {
   const summaryEl = $("#fi-summary");
   const compatEl = $("#fi-compat-hint");
   if (summaryEl) {
-    summaryEl.textContent = `${checkedScoped.length} of ${scoped.length} file${scoped.length === 1 ? "" : "s"} selected (${fmtSize(selectedBytes)})`;
+    summaryEl.textContent = tp("folderImport.summary", scoped.length, {
+      checked: checkedScoped.length,
+      total: scoped.length,
+      size: fmtSize(selectedBytes)
+    });
   }
   if (compatEl) {
     compatEl.textContent = getCompatibleSummaryForFolder(checkedScoped, state.mode);
@@ -550,18 +604,21 @@ function renderFolderFileRow(it) {
   const { extLabel, kindCls } = getFolderItemBadgeInfo(it);
   const modStr = it.lastModified ? new Date(it.lastModified).toLocaleDateString() : "";
   const activePvCls = activeFolderPreviewState && activeFolderPreviewState.uid === it.uid ? " previewing" : "";
+  const badMsg = it.detected?.badKey
+    ? t(it.detected.badKey, it.detected.badParams || {})
+    : it.detected?.bad;
   return `
     <div class="fi-file-row ${it.checked ? "" : "unchecked"}${activePvCls}" data-fi-uid="${it.uid}">
-      <div class="fi-check-zone" data-fi-check-zone="${it.uid}" title="Toggle selection (Shift+Click for range)">
-        <input type="checkbox" class="fi-item-check" data-fi-check="${it.uid}" ${it.checked ? "checked" : ""} aria-label="Select ${esc(it.name)}">
+      <div class="fi-check-zone" data-fi-check-zone="${it.uid}" title="${esc(t("folderImport.toggleSelectionTitle"))}">
+        <input type="checkbox" class="fi-item-check" data-fi-check="${it.uid}" ${it.checked ? "checked" : ""} aria-label="${esc(t("folderImport.selectFileAria", { name: it.name }))}">
       </div>
-      <div class="fi-preview-zone" data-fi-preview="${it.uid}" role="button" tabindex="0" title="Click to preview ${esc(it.name)}">
+      <div class="fi-preview-zone" data-fi-preview="${it.uid}" role="button" tabindex="0" title="${esc(t("folderImport.clickToPreviewTitle", { name: it.name }))}">
         <span class="fi-ext-pill ${kindCls}">${esc(extLabel)}</span>
         <span class="fi-file-main">
           <span class="fi-file-name" title="${esc(it.relativePath)}">${esc(it.name)}</span>
-          <span class="fi-file-sub">${esc(it.relativePath)} · ${fmtSize(it.size)}${modStr ? ` · ${modStr}` : ""}${it.detected?.bad ? ` · <span class="warn">${esc(it.detected.bad)}</span>` : ""}</span>
+          <span class="fi-file-sub">${esc(it.relativePath)} · ${fmtSize(it.size)}${modStr ? ` · ${modStr}` : ""}${badMsg ? ` · <span class="warn">${esc(badMsg)}</span>` : ""}</span>
         </span>
-        <span class="fi-preview-hint" title="Click to preview" aria-hidden="true">${iconSvg("eye", 15)}</span>
+        <span class="fi-preview-hint" title="${esc(t("folderImport.clickToPreviewHint"))}" aria-hidden="true">${iconSvg("eye", 15)}</span>
       </div>
     </div>`;
 }
@@ -723,7 +780,7 @@ function bindFolderModalEvents(state) {
         const checked = subCb.checked;
         const scoped = filterFolderItemsByQuery(getScopedFolderItems(state), state.searchQuery);
         for (const it of scoped) {
-          if ((it.subfolderPath || "Loose files") === subKey) {
+          if ((it.subfolderPath || FOLDER_LOOSE_KEY) === subKey) {
             it.checked = checked;
           }
         }
@@ -761,7 +818,8 @@ function bindFolderModalEvents(state) {
       activeFolderModalState = null;
       closeStudioModal();
       await addFiles(chosen, state.insertAt);
-      toast(`Added ${chosen.length} file${chosen.length === 1 ? "" : "s"} to queue`);
+      const unit = chosen.length === 1 ? t("toasts.fileUnitOne") : t("toasts.fileUnitOther");
+      toast(t("toasts.addedFilesToQueue", { count: chosen.length, unit }));
     };
   }
 
@@ -828,7 +886,7 @@ function syncPreviewSelectionFooter() {
   const txt = $("#fi-pv-select-text");
   const lbl = $("#fi-pv-select-label");
   if (cb) cb.checked = Boolean(item.checked);
-  if (txt) txt.textContent = item.checked ? "Selected for import" : "Not selected";
+  if (txt) txt.textContent = item.checked ? t("folderImport.selectedForImport") : t("folderImport.notSelected");
   if (lbl) lbl.classList.toggle("active", Boolean(item.checked));
 }
 
@@ -843,15 +901,17 @@ function toggleCurrentFolderPreviewSelection(explicitVal) {
 
 function determinePreviewRendererKind(item) {
   const ext = String(item.detected?.ext || item.name.split(".").pop() || "").toLowerCase();
-  const badMsg = String(item.detected?.bad || "");
-  const isCorruptOrOversize = badMsg.includes("signature mismatch") || badMsg.includes("limit");
+  const badKey = item.detected?.badKey || "";
+  const badMsg = badKey ? t(badKey, item.detected.badParams || {}) : String(item.detected?.bad || "");
+  const corruptKeys = new Set(["queue.errInvalidPdf", "queue.errInvalidImg", "queue.errInvalidDocx", "queue.errInvalidSheet", "queue.errSizeLimit"]);
+  const isCorruptOrOversize = corruptKeys.has(badKey) || badMsg.includes("signature mismatch") || badMsg.includes("limit");
 
   if (PREVIEW_IMAGE_EXTS.has(ext) && !isCorruptOrOversize) return { kind: "image", ext };
   if (ext === "pdf" && !isCorruptOrOversize) return { kind: "pdf", ext };
   if (PREVIEW_TEXT_EXTS.has(ext)) return { kind: "text", ext };
   if (PREVIEW_SHEET_EXTS.has(ext) && !isCorruptOrOversize) return { kind: "xlsx", ext };
   if (ext === "docx" && !isCorruptOrOversize) return { kind: "docx", ext };
-  return { kind: "unsupported", ext, badMsg };
+  return { kind: "unsupported", ext, badMsg, badKey };
 }
 
 function decodePreviewBytes(bytes) {
@@ -1045,25 +1105,25 @@ async function renderActivePreviewBody(item, pvState) {
   }
 
   if (info.kind === "pdf") {
-    body.innerHTML = `<div class="fi-pv-loading">Rendering PDF preview…</div>`;
+    body.innerHTML = `<div class="fi-pv-loading">${esc(t("folderImport.renderingPdf"))}</div>`;
     await renderPdfPreviewBody(body, item, pvState, token);
     return;
   }
 
   if (info.kind === "text") {
-    body.innerHTML = `<div class="fi-pv-loading">Loading text preview…</div>`;
+    body.innerHTML = `<div class="fi-pv-loading">${esc(t("folderImport.loadingText"))}</div>`;
     await renderTextPreviewBody(body, item, pvState, token);
     return;
   }
 
   if (info.kind === "xlsx") {
-    body.innerHTML = `<div class="fi-pv-loading">Reading spreadsheet…</div>`;
+    body.innerHTML = `<div class="fi-pv-loading">${esc(t("folderImport.readingSheet"))}</div>`;
     await renderSpreadsheetPreviewBody(body, item, pvState, token);
     return;
   }
 
   if (info.kind === "docx") {
-    body.innerHTML = `<div class="fi-pv-loading">Extracting Word document…</div>`;
+    body.innerHTML = `<div class="fi-pv-loading">${esc(t("folderImport.extractingDocx"))}</div>`;
     await renderDocxPreviewBody(body, item, pvState, token);
     return;
   }
@@ -1080,7 +1140,7 @@ function applyImagePreviewZoom(pvState) {
     img.style.width = "";
     img.style.maxWidth = "";
     img.style.maxHeight = "";
-    if (lbl) lbl.textContent = "Fit";
+    if (lbl) lbl.textContent = t("folderImport.fitLabel");
     return;
   }
   img.classList.remove("fit");
@@ -1100,13 +1160,13 @@ function renderImagePreviewBody(body, item, pvState) {
   body.innerHTML = `
     <div class="fi-pv-img-wrap">
       <div class="fi-pv-img-toolbar">
-        <button type="button" class="btn-outline btn-xs" id="fi-pv-zoom-out" title="Zoom out">${iconSvg("zoom-out", 14)}</button>
-        <button type="button" class="btn-outline btn-xs" id="fi-pv-zoom-fit" title="Fit to screen">Fit</button>
-        <button type="button" class="btn-outline btn-xs" id="fi-pv-zoom-in" title="Zoom in">${iconSvg("zoom-in", 14)}</button>
-        <span class="fi-pv-zoom-lbl" id="fi-pv-zoom-label">Fit</span>
+        <button type="button" class="btn-outline btn-xs" id="fi-pv-zoom-out" title="${esc(t("folderImport.zoomOutTitle"))}">${iconSvg("zoom-out", 14)}</button>
+        <button type="button" class="btn-outline btn-xs" id="fi-pv-zoom-fit" title="${esc(t("folderImport.zoomFitTitle"))}">${esc(t("folderImport.fitLabel"))}</button>
+        <button type="button" class="btn-outline btn-xs" id="fi-pv-zoom-in" title="${esc(t("folderImport.zoomInTitle"))}">${iconSvg("zoom-in", 14)}</button>
+        <span class="fi-pv-zoom-lbl" id="fi-pv-zoom-label">${esc(t("folderImport.fitLabel"))}</span>
       </div>
       <div class="fi-pv-img-stage" id="fi-pv-img-stage">
-        <img class="fi-pv-img fit" id="fi-pv-img" src="${esc(objUrl)}" alt="${esc(item.name)}" title="Click to toggle zoom">
+        <img class="fi-pv-img fit" id="fi-pv-img" src="${esc(objUrl)}" alt="${esc(item.name)}" title="${esc(t("folderImport.clickToggleZoom"))}">
       </div>
     </div>`;
 
@@ -1159,11 +1219,11 @@ async function renderPdfPreviewBody(body, item, pvState, token) {
         <div class="fi-pv-pdf-bar">
           <button type="button" class="btn-outline btn-xs" id="fi-pv-pdf-prev" ${curPage <= 1 ? "disabled" : ""}>
             ${iconSvg("chevron-left", 14)}
-            <span>Prev page</span>
+            <span>${esc(t("folderImport.prevPage"))}</span>
           </button>
-          <span class="fi-pv-pdf-page-lbl" id="fi-pv-pdf-page-label">Page ${curPage} of ${total}</span>
+          <span class="fi-pv-pdf-page-lbl" id="fi-pv-pdf-page-label">${esc(t("folderImport.pageOf", { cur: curPage, total }))}</span>
           <button type="button" class="btn-outline btn-xs" id="fi-pv-pdf-next" ${curPage >= total ? "disabled" : ""}>
-            <span>Next page</span>
+            <span>${esc(t("folderImport.nextPage"))}</span>
             ${iconSvg("chevron-right", 14)}
           </button>
         </div>
@@ -1211,7 +1271,7 @@ async function renderPdfPreviewBody(body, item, pvState, token) {
     await page.render({ canvasContext: ctx2d, viewport: renderVp }).promise;
   } catch (err) {
     if (token !== pvState.renderToken) return;
-    renderUnsupportedPreviewBody(body, item, { ext: "pdf", badMsg: err?.message || "Unable to render PDF" });
+    renderUnsupportedPreviewBody(body, item, { ext: "pdf", badMsg: err?.message || t("folderImport.unablePdf") });
   }
 }
 
@@ -1226,16 +1286,16 @@ async function renderTextPreviewBody(body, item, pvState, token) {
 
     const text = decodePreviewBytes(new Uint8Array(bufData));
     const banner = truncated
-      ? `<div class="fi-pv-note-bar">Showing first 100 KB of ${fmtSize(item.size)} (truncated for fast preview).</div>`
+      ? `<div class="fi-pv-note-bar">${esc(t("folderImport.truncatedText", { size: fmtSize(item.size) }))}</div>`
       : "";
     body.innerHTML = `
       <div class="fi-pv-text-wrap">
         ${banner}
-        <pre class="fi-pv-pre" id="fi-pv-pre">${esc(text || "(Empty file)")}</pre>
+        <pre class="fi-pv-pre" id="fi-pv-pre" dir="auto">${esc(text || t("folderImport.emptyFile"))}</pre>
       </div>`;
   } catch (err) {
     if (token !== pvState.renderToken) return;
-    renderUnsupportedPreviewBody(body, item, { ext: "txt", badMsg: err?.message || "Unable to read text file" });
+    renderUnsupportedPreviewBody(body, item, { ext: "txt", badMsg: err?.message || t("folderImport.unableText") });
   }
 }
 
@@ -1254,7 +1314,7 @@ function renderSpreadsheetSheetHtml(wb, sheetIdx) {
 
   const colCount = rows.reduce((m, r) => Math.max(m, r.length), 0);
   const tableHtml = !rows.length || !colCount
-    ? `<div class="fi-pv-empty">Worksheet "${esc(sheetName)}" is empty.</div>`
+    ? `<div class="fi-pv-empty">${esc(t("folderImport.worksheetEmpty", { name: sheetName }))}</div>`
     : `<div class="fi-pv-table-wrap"><table class="fi-pv-table"><tbody>${rows.map((r, rIdx) => {
         const tag = rIdx === 0 ? "th" : "td";
         const cells = Array.from({ length: colCount }, (_, cIdx) =>
@@ -1264,7 +1324,7 @@ function renderSpreadsheetSheetHtml(wb, sheetIdx) {
       }).join("")}</tbody></table></div>`;
 
   const noteHtml = truncatedRows
-    ? `<div class="fi-pv-note-bar">Showing first ${MAX_PREVIEW_SHEET_ROWS} rows of "${esc(sheetName)}".</div>`
+    ? `<div class="fi-pv-note-bar">${esc(t("folderImport.truncatedRows", { max: MAX_PREVIEW_SHEET_ROWS, name: sheetName }))}</div>`
     : "";
 
   return `
@@ -1285,7 +1345,7 @@ async function renderSpreadsheetPreviewBody(body, item, pvState, token) {
     }
     const cache = pvState.xlsxCache;
     if (!cache.wb?.SheetNames?.length) {
-      body.innerHTML = `<div class="fi-pv-empty">No worksheets found in workbook.</div>`;
+      body.innerHTML = `<div class="fi-pv-empty">${esc(t("folderImport.noWorksheets"))}</div>`;
       return;
     }
 
@@ -1298,7 +1358,7 @@ async function renderSpreadsheetPreviewBody(body, item, pvState, token) {
     };
   } catch (err) {
     if (token !== pvState.renderToken) return;
-    renderUnsupportedPreviewBody(body, item, { ext: "xlsx", badMsg: err?.message || "Unable to read workbook" });
+    renderUnsupportedPreviewBody(body, item, { ext: "xlsx", badMsg: err?.message || t("folderImport.unableWorkbook") });
   }
 }
 
@@ -1314,10 +1374,10 @@ async function renderDocxPreviewBody(body, item, pvState, token) {
 
     const blocks = extractDocxParagraphsFromXml(xmlStr);
     const contentHtml = !blocks.length
-      ? `<p class="muted">(No readable paragraphs found)</p>`
+      ? `<p class="muted">${esc(t("folderImport.noReadableParagraphs"))}</p>`
       : blocks.map(b => b.type === "break"
-          ? `<div class="fi-pv-docx-break">Page break</div>`
-          : `<p>${esc(b.text)}</p>`
+          ? `<div class="fi-pv-docx-break">${esc(t("folderImport.pageBreak"))}</div>`
+          : `<p dir="auto">${esc(b.text)}</p>`
         ).join("");
 
     body.innerHTML = `
@@ -1326,14 +1386,17 @@ async function renderDocxPreviewBody(body, item, pvState, token) {
       </div>`;
   } catch (err) {
     if (token !== pvState.renderToken) return;
-    renderUnsupportedPreviewBody(body, item, { ext: "docx", badMsg: err?.message || "Unable to read Word document" });
+    renderUnsupportedPreviewBody(body, item, { ext: "docx", badMsg: err?.message || t("folderImport.unableDocx") });
   }
 }
 
 function renderUnsupportedPreviewBody(body, item, info) {
   const { extLabel, kindCls } = getFolderItemBadgeInfo(item);
-  const rawBad = String(info?.badMsg || "");
-  const isConcatOnlyHint = rawBad.includes("can’t be concatenated safely") || rawBad.includes("can't be concatenated safely");
+  const badKey = info?.badKey || item.detected?.badKey || "";
+  const rawBad = String(info?.badMsg || (badKey ? t(badKey, item.detected?.badParams || {}) : ""));
+  const isConcatOnlyHint = badKey === "queue.errUnsupportedConcat"
+    || rawBad.includes("can’t be concatenated safely")
+    || rawBad.includes("can't be concatenated safely");
   const detailLine = rawBad && !isConcatOnlyHint
     ? `<div class="fi-pv-fallback-detail warn">${esc(rawBad)}</div>`
     : "";
@@ -1342,7 +1405,7 @@ function renderUnsupportedPreviewBody(body, item, info) {
       <div class="fi-pv-fallback-ico fi-ext-pill ${kindCls}">${esc(extLabel)}</div>
       <div class="fi-pv-fallback-name">${esc(item.name)}</div>
       <div class="fi-pv-fallback-meta">${esc((info?.ext || "file").toUpperCase())} · ${fmtSize(item.size)}</div>
-      <div class="fi-pv-fallback-msg">Preview not available for this file type</div>
+      <div class="fi-pv-fallback-msg">${esc(t("folderImport.previewUnavailable"))}</div>
       ${detailLine}
     </div>`;
 }

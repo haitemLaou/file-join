@@ -1,5 +1,7 @@
 /* app.js – event wiring, keyboard shortcuts, scroll tracking, and bootstrap */
 hydrateIcons();
+applyTranslations(document);
+initLanguageSwitchers();
 
 /* =========================================================
    Pre-Merge Staging Event Wiring (100% Preserved)
@@ -94,10 +96,10 @@ $("#clr").onclick = async () => {
   if (!files.length) return;
   const count = files.length;
   const confirmed = await showConfirmDialog({
-    title: `Clear all ${count} ${count === 1 ? "file" : "files"} from the queue?`,
-    message: "All queued files will be removed from the staging list. Your original files on disk are untouched.",
-    confirmText: "Clear All",
-    cancelText: "Cancel",
+    title: tp("confirm.clearQueueTitle", count),
+    message: t("confirm.clearQueueMsg"),
+    confirmText: t("confirm.clearAll"),
+    cancelText: t("confirm.cancel"),
     variant: "danger",
     icon: "trash-2"
   });
@@ -108,7 +110,7 @@ $("#clr").onclick = async () => {
   custom = false;
   showErr([]);
   refresh();
-  toast("Cleared staging queue");
+  toast(t("toasts.clearedQueue"));
 };
 
 $("#fmt").onchange = () => {
@@ -121,19 +123,19 @@ $("#merge-btn").onclick = mergeIntoWorkspace;
 
 const L = $("#list");
 L.addEventListener("click", async e => {
-  const t = e.target.closest("button");
-  if (!t) return;
-  const d = t.dataset;
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  const d = btn.dataset;
   if (d.up !== undefined) move(+d.up, +d.up - 1);
   else if (d.dn !== undefined) move(+d.dn, +d.dn + 1);
   else if (d.del) {
     const target = files.find(f => f.id == d.del);
     if (!target) return;
     const confirmed = await showConfirmDialog({
-      title: `Remove "${target.name}" from the queue?`,
-      message: "This file will be removed from the staging queue. Your original file on disk will not be modified.",
-      confirmText: "Remove",
-      cancelText: "Cancel",
+      title: t("confirm.removeFileTitle", { name: target.name }),
+      message: t("confirm.removeFileMsg"),
+      confirmText: t("confirm.remove"),
+      cancelText: t("confirm.cancel"),
       variant: "danger",
       icon: "trash-2"
     });
@@ -146,7 +148,7 @@ L.addEventListener("click", async e => {
     pending = {};
     showErr([]);
     refresh();
-    toast(`Removed "${target.name}"`);
+    toast(t("toasts.removedFile", { name: target.name }));
   } else if (d.at !== undefined) {
     insertAt = +d.at;
     $("#inp").click();
@@ -380,7 +382,7 @@ $("#ins-blank-btn").onclick = () => {
   insertBlankPageAt(idx);
   updateHistoryButtons();
   renderWorkspace();
-  toast(`Inserted blank page at position ${idx + 1}`);
+  toast(t("toasts.insertedBlankPage", { pos: idx + 1 }));
 };
 
 $("#ins-file-btn").onclick = () => {
@@ -414,7 +416,7 @@ $("#ws-import-folder-inp").onchange = async e => {
 
 async function importFilesIntoWorkspace(fileList, atIndex) {
   if (!fileList || !fileList.length) return;
-  showBusy("Importing pages…", "Reading selected files", 0);
+  showBusy(t("workspace.busyImportingTitle"), t("workspace.busyImportingSub"), 0);
   try {
     const detected = [];
     const skipped = [];
@@ -423,21 +425,27 @@ async function importFilesIntoWorkspace(fileList, atIndex) {
       if (["pdf", "img", "txt", "csv"].includes(d.kind) && !d.bad) {
         detected.push({ id: ++uid, file: f, name: f.name, size: f.size, ...d });
       } else {
-        skipped.push(`${f.name}: ${d.bad || "Unsupported for PDF insertion"}`);
+        const badMsg = d.badKey ? t(d.badKey, d.badParams || {}) : (d.bad || t("toasts.unsupportedPdfInsert"));
+        skipped.push(`${f.name}: ${badMsg}`);
       }
     }
     if (detected.length) {
-      const newPages = await ingestFilesAsPdfSources(detected, (p, t) => updateBusy(p, t));
+      const newPages = await ingestFilesAsPdfSources(detected, (p, sub) => updateBusy(p, sub));
       insertPagesAt(atIndex, newPages);
       updateHistoryButtons();
       await renderWorkspace();
-      toast(`Inserted ${newPages.length} page${newPages.length === 1 ? "" : "s"} at position ${clamp(atIndex, 0, workspace.pages.length) + 1}`);
+      const unit = newPages.length === 1 ? t("confirm.pageUnitOne") : t("confirm.pageUnitOther");
+      toast(t("toasts.insertedPages", {
+        count: newPages.length,
+        unit,
+        pos: clamp(atIndex, 0, workspace.pages.length) + 1
+      }));
     }
     if (skipped.length) {
       toast(skipped[0], "err", 4200);
     }
   } catch (err) {
-    toast(`Import failed: ${err.message || err}`, "err", 4200);
+    toast(t("toasts.importFailed", { err: err.message || err }), "err", 4200);
   } finally {
     hideBusy();
   }
@@ -624,6 +632,29 @@ document.addEventListener("keydown", e => {
     } else if (e.key === "PageUp" || e.key === "ArrowLeft") {
       e.preventDefault();
       stepDocumentPage(-1);
+    }
+  }
+});
+
+window.addEventListener("filejoin:langchange", async () => {
+  refresh();
+
+  if (typeof refreshOpenFolderModalLanguage === "function") {
+    refreshOpenFolderModalLanguage();
+  }
+
+  if (workspace.active) {
+    const stageScroll = $("#studio-stage-scroll");
+    const prevScroll = stageScroll ? stageScroll.scrollTop : 0;
+    if (workspace.format === "pdf") {
+      renderLeftPanel();
+    }
+    await renderWorkspace();
+    if (stageScroll) stageScroll.scrollTop = prevScroll;
+
+    const searchInp = $("#studio-search-inp");
+    if (searchInp && searchInp.value.trim()) {
+      handleStudioSearchInput(searchInp.value);
     }
   }
 });

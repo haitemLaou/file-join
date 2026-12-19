@@ -2,30 +2,30 @@
 
 function getStudioToolCatalog() {
   return [
-    { id: "edit-text", label: "Edit PDF Text", sub: "Edit, move or delete text", icon: "pen-line", run: () => switchToEditTextTool() },
-    { id: "add-text", label: "Add Text Box", sub: "Place a new text box", icon: "type", run: () => setActiveStudioTool("add-text") },
-    { id: "organize", label: "Organize Pages", sub: "Full-screen grid page organizer", icon: "layout-grid", run: () => openGridOrganizerView() },
-    { id: "combine", label: "Combine Files", sub: "Append or return to queue", icon: "layers", run: () => openCombineFilesModal() },
-    { id: "compress", label: "Compress a PDF", sub: "Reduce file size client-side", icon: "minimize-2", run: () => openCompressModal() },
-    { id: "redact", label: "Redact a PDF", sub: "Permanent black redaction boxes", icon: "eye-off", run: () => setActiveStudioTool("redact") },
-    { id: "watermark", label: "Watermark", sub: "Text or image watermark", icon: "droplet", run: () => openWatermarkModal() },
-    { id: "hf", label: "Header & Footer", sub: "Page numbers & headers", icon: "heading", run: () => openHeaderFooterModal() },
-    { id: "protect", label: "Protect / Flatten / Metadata", sub: "Lock edits & metadata", icon: "shield", run: () => openProtectModal() },
-    { id: "crop", label: "Crop Page", sub: "Adjust visible page bounds", icon: "crop", run: () => startCropActivePage() },
-    { id: "rotate", label: "Rotate Page 90° CW", sub: "Rotate active page clockwise", icon: "rotate-cw", run: () => rotateActiveWorkspacePage(90) },
-    { id: "extract", label: "Extract Pages", sub: "Download selected pages", icon: "scissors", run: () => openExtractPagesModal() },
-    { id: "link", label: "Add Link", sub: "External URL or internal page", icon: "link", run: () => setActiveStudioTool("link") },
-    { id: "form", label: "Fillable Text Fields", sub: "AcroForm fillable fields", icon: "form-input", run: () => setActiveStudioTool("form-field") },
-    { id: "image", label: "Insert Image", sub: "PNG, JPG, WEBP on page", icon: "image", run: () => triggerInsertImageAnnotation() },
-    { id: "esign", label: "Fill & E-Sign", sub: "Signatures, initials & stamps", icon: "stamp", run: () => { setTopStudioTab("esign"); setActiveStudioTool("esign"); } },
-    { id: "sig", label: "Add Signature", sub: "Draw, type or upload signature", icon: "pen-tool", run: () => openSignatureCreatorModal("signature") },
-    { id: "highlight", label: "Highlight Text", sub: "Highlight or underline", icon: "highlighter", run: () => { workspace.markupType = "highlight"; setActiveStudioTool("markup"); } },
-    { id: "ink", label: "Freehand Draw (Ink)", sub: "Draw smooth strokes", icon: "pen-tool", run: () => setActiveStudioTool("ink") },
-    { id: "comment", label: "Add Comment", sub: "Pin sticky note comment", icon: "message-square", run: () => setActiveStudioTool("comment") },
-    { id: "conv-img", label: "Convert to Image (PNG/JPG)", sub: "Export pages as images", icon: "image", run: () => { _selectedConvertFormat = "img"; setTopStudioTab("convert"); } },
-    { id: "conv-docx", label: "Convert to Word (.docx)", sub: "Export editable Word doc", icon: "file-text", run: () => { _selectedConvertFormat = "docx"; setTopStudioTab("convert"); } },
-    { id: "conv-xlsx", label: "Convert to Excel (.xlsx)", sub: "Extract tables to workbook", icon: "file-spreadsheet", run: () => { _selectedConvertFormat = "xlsx"; setTopStudioTab("convert"); } },
-    { id: "print", label: "Print Document", sub: "Print with all edits", icon: "printer", run: () => printWorkspaceDocument() }
+    { id: "edit-text", label: t("viewSettings.catEditText"), sub: t("viewSettings.catEditTextSub"), icon: "pen-line", run: () => switchToEditTextTool() },
+    { id: "add-text", label: t("viewSettings.catAddText"), sub: t("viewSettings.catAddTextSub"), icon: "type", run: () => setActiveStudioTool("add-text") },
+    { id: "organize", label: t("viewSettings.catOrganize"), sub: t("viewSettings.catOrganizeSub"), icon: "layout-grid", run: () => openGridOrganizerView() },
+    { id: "combine", label: t("viewSettings.catCombine"), sub: t("viewSettings.catCombineSub"), icon: "layers", run: () => openCombineFilesModal() },
+    { id: "compress", label: t("viewSettings.catCompress"), sub: t("viewSettings.catCompressSub"), icon: "minimize-2", run: () => openCompressModal() },
+    { id: "redact", label: t("viewSettings.catRedact"), sub: t("viewSettings.catRedactSub"), icon: "eye-off", run: () => setActiveStudioTool("redact") },
+    { id: "watermark", label: t("viewSettings.catWatermark"), sub: t("viewSettings.catWatermarkSub"), icon: "droplet", run: () => openWatermarkModal() },
+    { id: "hf", label: t("viewSettings.catHf"), sub: t("viewSettings.catHfSub"), icon: "heading", run: () => openHeaderFooterModal() },
+    { id: "protect", label: t("viewSettings.catProtect"), sub: t("viewSettings.catProtectSub"), icon: "shield", run: () => openProtectModal() },
+    { id: "crop", label: t("viewSettings.catCrop"), sub: t("viewSettings.catCropSub"), icon: "crop", run: () => startCropActivePage() },
+    { id: "rotate", label: t("viewSettings.catRotate"), sub: t("viewSettings.catRotateSub"), icon: "rotate-cw", run: () => rotateActiveWorkspacePage(90) },
+    { id: "extract", label: t("viewSettings.catExtract"), sub: t("viewSettings.catExtractSub"), icon: "scissors", run: () => openExtractPagesModal() },
+    { id: "link", label: t("viewSettings.catLink"), sub: t("viewSettings.catLinkSub"), icon: "link", run: () => setActiveStudioTool("link") },
+    { id: "form", label: t("viewSettings.catForm"), sub: t("viewSettings.catFormSub"), icon: "form-input", run: () => setActiveStudioTool("form-field") },
+    { id: "image", label: t("viewSettings.catImage"), sub: t("viewSettings.catImageSub"), icon: "image", run: () => triggerInsertImageAnnotation() },
+    { id: "esign", label: t("viewSettings.catEsign"), sub: t("viewSettings.catEsignSub"), icon: "stamp", run: () => { setTopStudioTab("esign"); setActiveStudioTool("esign"); } },
+    { id: "sig", label: t("viewSettings.catSig"), sub: t("viewSettings.catSigSub"), icon: "pen-tool", run: () => openSignatureCreatorModal("signature") },
+    { id: "highlight", label: t("viewSettings.catHighlight"), sub: t("viewSettings.catHighlightSub"), icon: "highlighter", run: () => { workspace.markupType = "highlight"; setActiveStudioTool("markup"); } },
+    { id: "ink", label: t("viewSettings.catInk"), sub: t("viewSettings.catInkSub"), icon: "pen-tool", run: () => setActiveStudioTool("ink") },
+    { id: "comment", label: t("viewSettings.catComment"), sub: t("viewSettings.catCommentSub"), icon: "message-square", run: () => setActiveStudioTool("comment") },
+    { id: "conv-img", label: t("viewSettings.catConvImg"), sub: t("viewSettings.catConvImgSub"), icon: "image", run: () => { _selectedConvertFormat = "img"; setTopStudioTab("convert"); } },
+    { id: "conv-docx", label: t("viewSettings.catConvDocx"), sub: t("viewSettings.catConvDocxSub"), icon: "file-text", run: () => { _selectedConvertFormat = "docx"; setTopStudioTab("convert"); } },
+    { id: "conv-xlsx", label: t("viewSettings.catConvXlsx"), sub: t("viewSettings.catConvXlsxSub"), icon: "file-spreadsheet", run: () => { _selectedConvertFormat = "xlsx"; setTopStudioTab("convert"); } },
+    { id: "print", label: t("viewSettings.catPrint"), sub: t("viewSettings.catPrintSub"), icon: "printer", run: () => printWorkspaceDocument() }
   ];
 }
 
@@ -45,7 +45,8 @@ function toggleViewSettingsPopover(anchorEl) {
   const r = anchorEl.getBoundingClientRect();
   const pw = 268;
   const ph = Math.min(460, pop.offsetHeight || 420);
-  const left = clamp(r.left - pw - 8, 10, window.innerWidth - pw - 10);
+  const isRtl = document.documentElement.dir === "rtl";
+  const left = clamp(isRtl ? r.right + 8 : r.left - pw - 8, 10, window.innerWidth - pw - 10);
   const top = clamp(r.bottom - ph, 10, window.innerHeight - ph - 10);
   pop.style.left = `${left}px`;
   pop.style.top = `${top}px`;
@@ -59,62 +60,62 @@ function renderViewSettingsPopover() {
 
   pop.innerHTML = `
     <div class="vp-section">
-      <div class="popover-title">Page Layout</div>
+      <div class="popover-title">${esc(t("viewSettings.pageLayout"))}</div>
       <button type="button" class="popover-item ${vs.layout === "single" ? "active" : ""}" data-vact="layout-single">
         ${iconSvg("square", 14)}
-        <div class="pop-item-title">Single-page view</div>
+        <div class="pop-item-title">${esc(t("viewSettings.singlePage"))}</div>
       </button>
       <button type="button" class="popover-item ${vs.layout === "two" ? "active" : ""}" data-vact="layout-two">
         ${iconSvg("columns-2", 14)}
-        <div class="pop-item-title">Two-page view</div>
+        <div class="pop-item-title">${esc(t("viewSettings.twoPage"))}</div>
       </button>
       <label class="vp-toggle-row ${vs.layout !== "two" ? "muted" : ""}">
-        <span>Show cover page</span>
+        <span>${esc(t("viewSettings.showCover"))}</span>
         <input type="checkbox" id="vp-cover-chk" ${vs.showCover ? "checked" : ""} ${vs.layout !== "two" ? "disabled" : ""}>
       </label>
     </div>
 
     <div class="vp-section">
-      <div class="popover-title">Scrolling</div>
+      <div class="popover-title">${esc(t("viewSettings.scrolling"))}</div>
       <label class="vp-toggle-row">
-        <span>Enable scrolling</span>
+        <span>${esc(t("viewSettings.enableScrolling"))}</span>
         <input type="checkbox" id="vp-scroll-chk" ${vs.continuousScroll ? "checked" : ""}>
       </label>
     </div>
 
     <div class="vp-section">
-      <div class="popover-title">Zoom Presets</div>
+      <div class="popover-title">${esc(t("viewSettings.zoomPresets"))}</div>
       <button type="button" class="popover-item" data-vact="zoom-100">
         ${iconSvg("maximize-2", 14)}
-        <div class="pop-item-title">Actual size (1:1)</div>
+        <div class="pop-item-title">${esc(t("viewSettings.actualSize"))}</div>
       </button>
       <button type="button" class="popover-item" data-vact="zoom-page">
         ${iconSvg("square", 14)}
-        <div class="pop-item-title">Zoom to page level</div>
+        <div class="pop-item-title">${esc(t("viewSettings.zoomPage"))}</div>
       </button>
       <button type="button" class="popover-item" data-vact="zoom-width">
         ${iconSvg("move", 14)}
-        <div class="pop-item-title">Fit to width</div>
+        <div class="pop-item-title">${esc(t("viewSettings.fitWidth"))}</div>
       </button>
       <button type="button" class="popover-item" data-vact="zoom-height">
         ${iconSvg("arrow-up-down", 14)}
-        <div class="pop-item-title">Fit height</div>
+        <div class="pop-item-title">${esc(t("viewSettings.fitHeight"))}</div>
       </button>
       <button type="button" class="popover-item" data-vact="zoom-content">
         ${iconSvg("crop", 14)}
-        <div class="pop-item-title">Fit visible content</div>
+        <div class="pop-item-title">${esc(t("viewSettings.fitContent"))}</div>
       </button>
     </div>
 
     <div class="vp-section">
-      <div class="popover-title">Immersive Modes</div>
+      <div class="popover-title">${esc(t("viewSettings.immersiveModes"))}</div>
       <button type="button" class="popover-item ${vs.readMode ? "active" : ""}" data-vact="read-mode">
         ${iconSvg("book-open", 14)}
-        <div class="pop-item-title">${vs.readMode ? "Exit Read mode" : "Read mode"}</div>
+        <div class="pop-item-title">${esc(vs.readMode ? t("viewSettings.exitReadMode") : t("viewSettings.readMode"))}</div>
       </button>
       <button type="button" class="popover-item ${isFs ? "active" : ""}" data-vact="fullscreen">
         ${iconSvg("maximize", 14)}
-        <div class="pop-item-title">${isFs ? "Exit Full screen" : "Full screen mode"}</div>
+        <div class="pop-item-title">${esc(isFs ? t("viewSettings.exitFullscreen") : t("viewSettings.fullscreen"))}</div>
       </button>
     </div>
   `;
@@ -257,19 +258,21 @@ function openColorSwatchPopover(anchorEl) {
     : ["#111827", "#2563EB", "#DC2626", "#059669", "#D97706", "#7C3AED", "#0EA5E9", "#DB2777", "#475569", "#FFFFFF"];
 
   pop.innerHTML = `
-    <div class="popover-title">${isHighlight ? "Highlight Color" : "Active Color"}</div>
+    <div class="popover-title">${esc(isHighlight ? t("edit.highlightColorTitle") : t("edit.activeColorTitle"))}</div>
     <div class="color-grid">
       ${palette.map(c => `<button type="button" class="color-chip-btn ${c.toLowerCase() === curColor.toLowerCase() ? "active" : ""}" data-col="${c}" style="background:${c}"></button>`).join("")}
     </div>
     <div class="row" style="justify-content:space-between">
-      <span class="sub">Custom</span>
+      <span class="sub">${esc(t("edit.customColor"))}</span>
       <input type="color" id="pop-custom-color" value="${curColor}" style="width:60px;height:28px;border:1px solid var(--border);border-radius:6px;padding:1px">
     </div>
   `;
 
   pop.classList.remove("hide");
   const r = anchorEl.getBoundingClientRect();
-  pop.style.left = `${clamp(r.right + 10, 10, window.innerWidth - 224)}px`;
+  const isRtl = document.documentElement.dir === "rtl";
+  const popW = 210;
+  pop.style.left = `${clamp(isRtl ? r.left - popW - 10 : r.right + 10, 10, window.innerWidth - popW - 14)}px`;
   pop.style.top = `${clamp(r.top - 90, 10, window.innerHeight - 180)}px`;
 
   const applyCol = hex => {
@@ -336,20 +339,20 @@ async function handleStudioSearchInput(query) {
 
   // 1. Filter Studio Tools
   const qLower = trimmed.toLowerCase();
-  const matchedTools = getStudioToolCatalog().filter(t =>
-    t.label.toLowerCase().includes(qLower) || t.sub.toLowerCase().includes(qLower)
+  const matchedTools = getStudioToolCatalog().filter(tool =>
+    tool.label.toLowerCase().includes(qLower) || tool.sub.toLowerCase().includes(qLower)
   ).slice(0, 6);
 
   if (dd) {
     if (matchedTools.length) {
       dd.innerHTML = `
-        <div class="search-dd-label">Tools</div>
-        ${matchedTools.map(t => `
-          <button type="button" class="search-dd-item" data-tool-id="${t.id}">
-            ${iconSvg(t.icon, 14)}
+        <div class="search-dd-label">${esc(t("workspace.searchToolsHeading"))}</div>
+        ${matchedTools.map(tool => `
+          <button type="button" class="search-dd-item" data-tool-id="${tool.id}">
+            ${iconSvg(tool.icon, 14)}
             <div>
-              <div class="pop-item-title">${esc(t.label)}</div>
-              <div class="pop-item-sub">${esc(t.sub)}</div>
+              <div class="pop-item-title">${esc(tool.label)}</div>
+              <div class="pop-item-sub">${esc(tool.sub)}</div>
             </div>
           </button>
         `).join("")}
@@ -502,16 +505,16 @@ async function printWorkspaceDocument() {
     return;
   }
   if (!workspace.pages.length) {
-    toast("No pages to print", "err");
+    toast(t("toasts.noPagesPrint"), "err");
     return;
   }
   const printStage = $("#print-stage");
-  showBusy("Preparing print layout…", "Rendering pages", 0);
+  showBusy(t("workspace.busyPrintTitle"), t("workspace.busyPrintRendering"), 0);
   try {
     printStage.innerHTML = "";
     const total = workspace.pages.length;
     for (let i = 0; i < total; i++) {
-      updateBusy(i / total, `Preparing page ${i + 1} of ${total}`);
+      updateBusy(i / total, t("workspace.busyPrintPage", { cur: i + 1, total }));
       await tick();
       const canvas = await renderCompositePageCanvas(workspace.pages[i], i, total, 2.0);
       const img = document.createElement("img");
@@ -524,6 +527,6 @@ async function printWorkspaceDocument() {
     window.print();
   } catch (err) {
     hideBusy();
-    toast(`Print failed: ${err.message || err}`, "err");
+    toast(t("toasts.printFailed", { err: err.message || err }), "err");
   }
 }

@@ -1,9 +1,21 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Fusion Studio – Document Concatenation &amp; PDF Editor</title>
+  <script>
+    (function () {
+      try {
+        var s = localStorage.getItem("filejoin_lang");
+        var n = (navigator.language || "").toLowerCase();
+        var l = (s === "en" || s === "fr" || s === "ar") ? s : (n.indexOf("fr") === 0 ? "fr" : n.indexOf("ar") === 0 ? "ar" : "en");
+        document.documentElement.lang = l;
+        document.documentElement.dir = l === "ar" ? "rtl" : "ltr";
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="css/style.css">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='2' y='2' width='60' height='60' rx='14' fill='%23E53935'/%3E%3Cpath d='M18 50V44C18 36 32 38 32 31V15M46 50V44C46 36 32 38 32 31' fill='none' stroke='%23FFFFFF' stroke-width='5.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M23 23L32 14L41 23' fill='none' stroke='%23FFFFFF' stroke-width='5.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
@@ -22,37 +34,38 @@
       <!-- Workspace-only left controls -->
       <div class="ws-only hide" id="ws-left-controls">
         <span class="topbar-sep"></span>
-        <button type="button" class="btn-ghost btn-sm" id="ws-back" title="Return to source files">
+        <button type="button" class="btn-ghost btn-sm" id="ws-back" title="Return to source files" data-i18n-title="nav.backToFilesTitle">
           <span class="ico-slot" data-icon="arrow-left"></span>
-          <span>Back to Files</span>
+          <span data-i18n="nav.backToFiles">Back to Files</span>
         </button>
 
-        <div class="doc-name-wrap" title="Click to rename output file">
+        <div class="doc-name-wrap" title="Click to rename output file" data-i18n-title="nav.outputFilenameTitle">
           <span class="ico-slot muted" data-icon="file-text"></span>
-          <input type="text" class="doc-name-input" id="ws-fn" aria-label="Output filename" spellcheck="false">
+          <input type="text" class="doc-name-input" id="ws-fn" aria-label="Output filename" data-i18n-aria="nav.outputFilenameAria" spellcheck="false">
         </div>
 
         <span class="topbar-sep ws-pdf-only"></span>
 
         <!-- 4 Primary Studio Mode Tabs -->
-        <nav class="studio-tabs ws-pdf-only" id="studio-mode-tabs" role="tablist" aria-label="Studio modes">
-          <button type="button" class="studio-tab active" data-studio-tab="all" role="tab" aria-selected="true">All tools</button>
-          <button type="button" class="studio-tab" data-studio-tab="edit" role="tab" aria-selected="false">Edit</button>
-          <button type="button" class="studio-tab" data-studio-tab="convert" role="tab" aria-selected="false">Convert</button>
-          <button type="button" class="studio-tab" data-studio-tab="esign" role="tab" aria-selected="false">E-Sign</button>
+        <nav class="studio-tabs ws-pdf-only" id="studio-mode-tabs" role="tablist" aria-label="Studio modes" data-i18n-aria="nav.studioModesAria">
+          <button type="button" class="studio-tab active" data-studio-tab="all" role="tab" aria-selected="true" data-i18n="tabs.all">All tools</button>
+          <button type="button" class="studio-tab" data-studio-tab="edit" role="tab" aria-selected="false" data-i18n="tabs.edit">Edit</button>
+          <button type="button" class="studio-tab" data-studio-tab="convert" role="tab" aria-selected="false" data-i18n="tabs.convert">Convert</button>
+          <button type="button" class="studio-tab" data-studio-tab="esign" role="tab" aria-selected="false" data-i18n="tabs.esign">E-Sign</button>
         </nav>
 
-        <button type="button" class="btn-primary-soft btn-sm hide" id="ws-grid-done-btn" title="Exit Organize Pages and return to Document Studio">
+        <button type="button" class="btn-primary-soft btn-sm hide" id="ws-grid-done-btn" title="Exit Organize Pages and return to Document Studio" data-i18n-title="nav.docViewTitle">
           <span class="ico-slot" data-icon="book-open"></span>
-          <span>Document View</span>
+          <span data-i18n="nav.docView">Document View</span>
         </button>
       </div>
     </div>
 
     <div class="topbar-right">
-      <!-- Staging mode badge -->
+      <!-- Staging mode badge & language switcher -->
       <div class="stage-status" id="stage-status">
-        <span class="status-pill"><span class="dot-live"></span> 100% Client-Side</span>
+        <span class="status-pill"><span class="dot-live"></span> <span data-i18n="nav.clientSideBadge">100% Client-Side</span></span>
+        <div class="lang-switcher" id="lang-switcher-staging"></div>
       </div>
 
       <!-- Workspace Center/Right Studio Controls -->
@@ -60,38 +73,40 @@
         <!-- Find text & tools (Ctrl+F) -->
         <div class="studio-search-wrap ws-pdf-only" id="studio-search-wrap">
           <span class="ico-slot search-ico" data-icon="search" data-size="14"></span>
-          <input type="text" class="studio-search-inp" id="studio-search-inp" placeholder="Find text &amp; tools (Ctrl+F)" autocomplete="off" spellcheck="false" aria-label="Find text and tools">
+          <input type="text" class="studio-search-inp" id="studio-search-inp" placeholder="Find text &amp; tools (Ctrl+F)" data-i18n-placeholder="nav.searchPlaceholder" autocomplete="off" spellcheck="false" aria-label="Find text and tools" data-i18n-aria="nav.searchAria">
           <div class="studio-search-nav hide" id="studio-search-nav">
             <span class="search-count" id="studio-search-count">0/0</span>
-            <button type="button" class="btn-icon btn-xs" id="studio-search-prev" title="Previous match (Shift+Enter)">
+            <button type="button" class="btn-icon btn-xs" id="studio-search-prev" title="Previous match (Shift+Enter)" data-i18n-title="nav.prevMatchTitle">
               <span class="ico-slot" data-icon="chevron-up" data-size="13"></span>
             </button>
-            <button type="button" class="btn-icon btn-xs" id="studio-search-next" title="Next match (Enter)">
+            <button type="button" class="btn-icon btn-xs" id="studio-search-next" title="Next match (Enter)" data-i18n-title="nav.nextMatchTitle">
               <span class="ico-slot" data-icon="chevron-down" data-size="13"></span>
             </button>
-            <button type="button" class="btn-icon btn-xs" id="studio-search-clear" title="Clear search (Esc)">
+            <button type="button" class="btn-icon btn-xs" id="studio-search-clear" title="Clear search (Esc)" data-i18n-title="nav.clearSearchTitle">
               <span class="ico-slot" data-icon="x" data-size="13"></span>
             </button>
           </div>
           <div class="search-dropdown hide" id="studio-search-dropdown" role="listbox"></div>
         </div>
 
-        <div class="btn-group" aria-label="History controls">
-          <button type="button" class="btn-icon" id="ws-undo" title="Undo (Ctrl+Z)" disabled>
+        <div class="btn-group" aria-label="History controls" data-i18n-aria="nav.historyAria">
+          <button type="button" class="btn-icon" id="ws-undo" title="Undo (Ctrl+Z)" data-i18n-title="nav.undoTitle" disabled>
             <span class="ico-slot" data-icon="undo-2"></span>
           </button>
-          <button type="button" class="btn-icon" id="ws-redo" title="Redo (Ctrl+Y)" disabled>
+          <button type="button" class="btn-icon" id="ws-redo" title="Redo (Ctrl+Y)" data-i18n-title="nav.redoTitle" disabled>
             <span class="ico-slot" data-icon="redo-2"></span>
           </button>
         </div>
 
-        <button type="button" class="btn-icon ws-pdf-only" id="ws-print" title="Print document (Ctrl+P)">
+        <button type="button" class="btn-icon ws-pdf-only" id="ws-print" title="Print document (Ctrl+P)" data-i18n-title="nav.printTitle">
           <span class="ico-slot" data-icon="printer"></span>
         </button>
 
+        <div class="lang-switcher" id="lang-switcher-workspace"></div>
+
         <button type="button" class="btn-primary" id="ws-download">
           <span class="ico-slot" data-icon="download"></span>
-          <span>Download / Export</span>
+          <span data-i18n="nav.downloadExport">Download / Export</span>
         </button>
       </div>
     </div>
@@ -102,30 +117,30 @@
     <!-- 1. Pre-Merge Staging View (100% Preserved) -->
     <main class="staging-container" id="staging-view">
       <div class="staging-hero">
-        <h1>Combine &amp; Edit Documents</h1>
-        <p>Merge PDFs, images, text, spreadsheets &amp; Word files in-browser — then organize, annotate, sign, convert &amp; edit before downloading.</p>
+        <h1 data-i18n="staging.heroTitle">Combine &amp; Edit Documents</h1>
+        <p data-i18n="staging.heroSub">Merge PDFs, images, text, spreadsheets &amp; Word files in-browser — then organize, annotate, sign, convert &amp; edit before downloading.</p>
       </div>
 
       <section class="dropzone-card" id="drop">
         <div class="drop-icon-wrap" id="drop-icon"></div>
-        <h2>Drag &amp; drop files or folders here</h2>
-        <p class="drop-sub">Drag &amp; drop files, select a folder, or press <kbd class="kbd-hint">Ctrl+V</kbd> to paste a screenshot.</p>
+        <h2 data-i18n="staging.dropTitle">Drag &amp; drop files or folders here</h2>
+        <p class="drop-sub"><span data-i18n="staging.dropSubBefore">Drag &amp; drop files, select a folder, or press </span><kbd class="kbd-hint" dir="ltr">Ctrl+V</kbd><span data-i18n="staging.dropSubAfter"> to paste a screenshot.</span></p>
         <div class="format-chips">
           <span class="chip chip-pdf">PDF</span>
           <span class="chip chip-img">JPG · PNG · WEBP</span>
           <span class="chip chip-txt">TXT · CSV · MD · LOG</span>
           <span class="chip chip-xls">XLSX · XLS</span>
           <span class="chip chip-doc">DOCX</span>
-          <span class="chip chip-zip">ANY → ZIP</span>
+          <span class="chip chip-zip" data-i18n="staging.chipAnyZip">ANY → ZIP</span>
         </div>
         <div class="drop-actions">
           <button type="button" class="btn-primary btn-lg" id="pick">
             <span class="ico-slot" data-icon="file-plus"></span>
-            <span>Select Files</span>
+            <span data-i18n="staging.selectFiles">Select Files</span>
           </button>
           <button type="button" class="btn-outline btn-lg" id="pick-folder">
             <span class="ico-slot" data-icon="folder-plus"></span>
-            <span>Select Folder</span>
+            <span data-i18n="staging.selectFolder">Select Folder</span>
           </button>
         </div>
         <input type="file" id="inp" multiple class="hide">
@@ -138,22 +153,22 @@
         <div class="staging-files-col">
           <div class="section-bar">
             <div class="section-title">
-              <h3>Queue</h3>
+              <h3 data-i18n="queue.title">Queue</h3>
               <span class="count-badge" id="cnt">0</span>
             </div>
             <div class="row">
-              <button type="button" class="btn-outline btn-sm" id="queue-group-btn" disabled title="Filter or select queued files by format or source folder">
+              <button type="button" class="btn-outline btn-sm" id="queue-group-btn" disabled title="Filter or select queued files by format or source folder" data-i18n-title="queue.selectGroupTitle">
                 <span class="ico-slot" data-icon="filter"></span>
-                <span>Select Group</span>
+                <span data-i18n="queue.selectGroup">Select Group</span>
                 <span class="ico-slot caret" data-icon="chevron-down"></span>
               </button>
               <button type="button" class="btn-outline btn-sm" id="rev" disabled>
                 <span class="ico-slot" data-icon="arrow-up-down"></span>
-                <span>Reverse Order</span>
+                <span data-i18n="queue.reverseOrder">Reverse Order</span>
               </button>
               <button type="button" class="btn-outline btn-sm" id="clr" disabled>
                 <span class="ico-slot" data-icon="trash-2"></span>
-                <span>Clear All</span>
+                <span data-i18n="queue.clearAll">Clear All</span>
               </button>
             </div>
           </div>
@@ -163,20 +178,20 @@
         <aside class="staging-config-col">
           <div class="panel hide" id="out">
             <div class="panel-head">
-              <h3>Merge Settings</h3>
-              <span class="sub">Step 2 of 2</span>
+              <h3 data-i18n="staging.mergeSettings">Merge Settings</h3>
+              <span class="sub" data-i18n="staging.stepBadge">Step 2 of 2</span>
             </div>
 
             <div class="field">
-              <label for="fmt">Output format</label>
+              <label for="fmt" data-i18n="staging.outputFormat">Output format</label>
               <select id="fmt"></select>
             </div>
 
             <div class="field">
-              <label for="fn">Output filename</label>
+              <label for="fn" data-i18n="staging.outputFilename">Output filename</label>
               <div class="input-action">
                 <input type="text" id="fn">
-                <button type="button" class="btn-outline btn-sm" id="rst" title="Reset to suggested name">Reset</button>
+                <button type="button" class="btn-outline btn-sm" id="rst" title="Reset to suggested name" data-i18n-title="staging.resetTitle" data-i18n="staging.reset">Reset</button>
               </div>
             </div>
 
@@ -185,9 +200,9 @@
 
             <button type="button" class="btn-primary btn-merge" id="merge-btn">
               <span class="ico-slot" data-icon="layers"></span>
-              <span id="merge-btn-label">Merge</span>
+              <span id="merge-btn-label" data-i18n="staging.merge">Merge</span>
             </button>
-            <div class="merge-hint">Opens interactive Document Studio without auto-downloading.</div>
+            <div class="merge-hint" data-i18n="staging.mergeHint">Opens interactive Document Studio without auto-downloading.</div>
           </div>
         </aside>
       </section>
@@ -196,10 +211,10 @@
     <!-- 2. Post-Merge 4-Zone Acrobat-Style Document Studio Workspace -->
     <section class="studio-workspace hide" id="workspace-view">
       <!-- Zone 2: Collapsible Left Tool Panel (260px wide) -->
-      <aside class="left-panel ws-pdf-only" id="left-tool-panel" aria-label="Studio tools">
+      <aside class="left-panel ws-pdf-only" id="left-tool-panel" aria-label="Studio tools" data-i18n-aria="workspace.studioToolsAria">
         <div class="left-panel-head">
-          <span class="left-panel-title" id="left-panel-title">All tools</span>
-          <button type="button" class="btn-icon btn-xs" id="left-panel-close" title="Collapse tool panel">
+          <span class="left-panel-title" id="left-panel-title" data-i18n="tabs.all">All tools</span>
+          <button type="button" class="btn-icon btn-xs" id="left-panel-close" title="Collapse tool panel" data-i18n-title="workspace.collapseToolPanel">
             <span class="ico-slot" data-icon="x" data-size="15"></span>
           </button>
         </div>
@@ -209,35 +224,35 @@
       <!-- Zone 3: Center Document Canvas Area -->
       <main class="studio-canvas-area" id="studio-canvas-area">
         <!-- Floating Reopen Left Panel Tab (visible when collapsed) -->
-        <button type="button" class="left-reopen-btn hide ws-pdf-only" id="left-panel-reopen" title="Show tool panel">
+        <button type="button" class="left-reopen-btn hide ws-pdf-only" id="left-panel-reopen" title="Show tool panel" data-i18n-title="workspace.showToolPanel">
           <span class="ico-slot" data-icon="panel-left-open" data-size="15"></span>
         </button>
 
         <!-- Floating Vertical Quick-Tools Pill (docked to left edge of document canvas) -->
-        <div class="quick-tools-pill ws-pdf-only" id="quick-tools-pill" role="toolbar" aria-label="Quick tools">
-          <button type="button" class="qtool-btn active" data-qtool="hand" title="Select / Hand cursor">
+        <div class="quick-tools-pill ws-pdf-only" id="quick-tools-pill" role="toolbar" aria-label="Quick tools" data-i18n-aria="workspace.quickToolsAria">
+          <button type="button" class="qtool-btn active" data-qtool="hand" title="Select / Hand cursor" data-i18n-title="workspace.qtoolHand">
             <span class="ico-slot" data-icon="mouse-pointer" data-size="16"></span>
           </button>
-          <button type="button" class="qtool-btn" data-qtool="comment" title="Add Comment / Sticky Note">
+          <button type="button" class="qtool-btn" data-qtool="comment" title="Add Comment / Sticky Note" data-i18n-title="workspace.qtoolComment">
             <span class="ico-slot" data-icon="message-square" data-size="16"></span>
           </button>
-          <button type="button" class="qtool-btn" data-qtool="markup" title="Highlight / Underline / Strikethrough">
+          <button type="button" class="qtool-btn" data-qtool="markup" title="Highlight / Underline / Strikethrough" data-i18n-title="workspace.qtoolMarkup">
             <span class="ico-slot" data-icon="highlighter" data-size="16"></span>
           </button>
-          <button type="button" class="qtool-btn" data-qtool="ink" title="Freehand Draw (Ink Pen)">
+          <button type="button" class="qtool-btn" data-qtool="ink" title="Freehand Draw (Ink Pen)" data-i18n-title="workspace.qtoolInk">
             <span class="ico-slot" data-icon="pen-tool" data-size="16"></span>
           </button>
-          <button type="button" class="qtool-btn" data-qtool="add-text" title="Add Text (A box)">
+          <button type="button" class="qtool-btn" data-qtool="add-text" title="Add Text (A box)" data-i18n-title="workspace.qtoolAddText">
             <span class="ico-slot" data-icon="type" data-size="16"></span>
           </button>
-          <button type="button" class="qtool-btn" data-qtool="esign-quick" title="Fill &amp; Sign Stamp / Signature">
+          <button type="button" class="qtool-btn" data-qtool="esign-quick" title="Fill &amp; Sign Stamp / Signature" data-i18n-title="workspace.qtoolEsign">
             <span class="ico-slot" data-icon="stamp" data-size="16"></span>
           </button>
-          <button type="button" class="qtool-btn" data-qtool="insert-image" title="Insert Image (PNG/JPG/WEBP)">
+          <button type="button" class="qtool-btn" data-qtool="insert-image" title="Insert Image (PNG/JPG/WEBP)" data-i18n-title="workspace.qtoolInsertImg">
             <span class="ico-slot" data-icon="image" data-size="16"></span>
           </button>
           <div class="qtool-sep"></div>
-          <button type="button" class="qtool-color-btn" id="pill-color-btn" title="Active ink / annotation / text color">
+          <button type="button" class="qtool-color-btn" id="pill-color-btn" title="Active ink / annotation / text color" data-i18n-title="workspace.qtoolColor">
             <span class="qtool-color-dot" id="pill-color-dot" style="background:#2563EB"></span>
           </button>
         </div>
@@ -259,27 +274,27 @@
 
         <!-- Read Mode Floating Bottom Pill -->
         <div class="read-mode-pill hide" id="read-mode-pill">
-          <button type="button" class="btn-icon btn-xs" id="read-prev-page" title="Previous page">
+          <button type="button" class="btn-icon btn-xs" id="read-prev-page" title="Previous page" data-i18n-title="workspace.readPrevPage">
             <span class="ico-slot" data-icon="chevron-up" data-size="14"></span>
           </button>
           <span class="read-page-label" id="read-page-label">1 / 1</span>
-          <button type="button" class="btn-icon btn-xs" id="read-next-page" title="Next page">
+          <button type="button" class="btn-icon btn-xs" id="read-next-page" title="Next page" data-i18n-title="workspace.readNextPage">
             <span class="ico-slot" data-icon="chevron-down" data-size="14"></span>
           </button>
           <span class="topbar-sep"></span>
           <button type="button" class="btn-ghost btn-xs" id="read-exit-btn">
             <span class="ico-slot" data-icon="minimize-2" data-size="13"></span>
-            <span>Exit Read Mode</span>
+            <span data-i18n="workspace.exitReadMode">Exit Read Mode</span>
           </button>
         </div>
       </main>
 
       <!-- Zone 4a: Slide-Out Right Drawer (Comments / Bookmarks / Pages) -->
-      <aside class="right-drawer hide ws-pdf-only" id="right-drawer" aria-label="Document inspector drawer">
+      <aside class="right-drawer hide ws-pdf-only" id="right-drawer" aria-label="Document inspector drawer" data-i18n-aria="pagesDrawer.inspectorAria">
         <div class="right-drawer-head">
-          <span class="right-drawer-title" id="right-drawer-title">Pages</span>
+          <span class="right-drawer-title" id="right-drawer-title" data-i18n="pagesDrawer.pagesHeading">Pages</span>
           <div class="right-drawer-head-actions" id="right-drawer-head-actions"></div>
-          <button type="button" class="btn-icon btn-xs" id="right-drawer-close" title="Close drawer">
+          <button type="button" class="btn-icon btn-xs" id="right-drawer-close" title="Close drawer" data-i18n-title="pagesDrawer.closeDrawerTitle">
             <span class="ico-slot" data-icon="x" data-size="15"></span>
           </button>
         </div>
@@ -288,48 +303,48 @@
       </aside>
 
       <!-- Zone 4b: Right Utility Rail (44px wide) -->
-      <nav class="right-rail ws-pdf-only" id="right-utility-rail" aria-label="Document navigation and drawers">
+      <nav class="right-rail ws-pdf-only" id="right-utility-rail" aria-label="Document navigation and drawers" data-i18n-aria="pagesDrawer.navDrawersAria">
         <div class="rail-top">
-          <button type="button" class="rail-btn" id="rail-btn-comments" data-drawer="comments" title="Comments">
+          <button type="button" class="rail-btn" id="rail-btn-comments" data-drawer="comments" title="Comments" data-i18n-title="pagesDrawer.commentsTitle">
             <span class="ico-slot" data-icon="message-square" data-size="16"></span>
             <span class="rail-badge hide" id="rail-comments-badge">0</span>
           </button>
-          <button type="button" class="rail-btn" id="rail-btn-bookmarks" data-drawer="bookmarks" title="Bookmarks / Outline">
+          <button type="button" class="rail-btn" id="rail-btn-bookmarks" data-drawer="bookmarks" title="Bookmarks / Outline" data-i18n-title="pagesDrawer.bookmarksTitle">
             <span class="ico-slot" data-icon="bookmark" data-size="16"></span>
           </button>
-          <button type="button" class="rail-btn" id="rail-btn-pages" data-drawer="pages" title="Pages Thumbnails">
+          <button type="button" class="rail-btn" id="rail-btn-pages" data-drawer="pages" title="Pages Thumbnails" data-i18n-title="pagesDrawer.pagesTitle">
             <span class="ico-slot" data-icon="files" data-size="16"></span>
           </button>
         </div>
 
         <div class="rail-bottom">
-          <div class="rail-page-box" title="Current page / Total pages (type number &amp; press Enter)">
-            <input type="text" class="rail-page-inp" id="rail-page-input" value="1" aria-label="Current page number">
+          <div class="rail-page-box" title="Current page / Total pages (type number &amp; press Enter)" data-i18n-title="pagesDrawer.pageInputTitle">
+            <input type="text" class="rail-page-inp" id="rail-page-input" value="1" aria-label="Current page number" data-i18n-aria="pagesDrawer.pageInputAria">
             <span class="rail-page-total" id="rail-page-total">/ 1</span>
           </div>
-          <button type="button" class="rail-btn btn-sm-rail" id="rail-prev-page" title="Previous page">
+          <button type="button" class="rail-btn btn-sm-rail" id="rail-prev-page" title="Previous page" data-i18n-title="pagesDrawer.prevPageTitle">
             <span class="ico-slot" data-icon="chevron-up" data-size="15"></span>
           </button>
-          <button type="button" class="rail-btn btn-sm-rail" id="rail-next-page" title="Next page">
+          <button type="button" class="rail-btn btn-sm-rail" id="rail-next-page" title="Next page" data-i18n-title="pagesDrawer.nextPageTitle">
             <span class="ico-slot" data-icon="chevron-down" data-size="15"></span>
           </button>
 
           <div class="rail-sep"></div>
 
-          <button type="button" class="rail-btn" id="rail-rotate-cw" title="Quick Rotate Active Page 90° CW">
+          <button type="button" class="rail-btn" id="rail-rotate-cw" title="Quick Rotate Active Page 90° CW" data-i18n-title="pagesDrawer.rotateActiveTitle">
             <span class="ico-slot" data-icon="rotate-cw" data-size="16"></span>
           </button>
-          <button type="button" class="rail-btn" id="rail-view-btn" title="Display &amp; View Settings">
+          <button type="button" class="rail-btn" id="rail-view-btn" title="Display &amp; View Settings" data-i18n-title="pagesDrawer.viewSettingsTitle">
             <span class="ico-slot" data-icon="sliders-horizontal" data-size="16"></span>
           </button>
 
           <div class="rail-sep"></div>
 
-          <button type="button" class="rail-btn btn-sm-rail" id="ws-zoom-in" title="Zoom in (+)">
+          <button type="button" class="rail-btn btn-sm-rail" id="ws-zoom-in" title="Zoom in (+)" data-i18n-title="pagesDrawer.zoomInTitle">
             <span class="ico-slot" data-icon="zoom-in" data-size="15"></span>
           </button>
-          <button type="button" class="rail-zoom-readout" id="ws-zoom-reset" title="Reset zoom to 100%">100%</button>
-          <button type="button" class="rail-btn btn-sm-rail" id="ws-zoom-out" title="Zoom out (-)">
+          <button type="button" class="rail-zoom-readout" id="ws-zoom-reset" title="Reset zoom to 100%" data-i18n-title="pagesDrawer.zoomResetTitle">100%</button>
+          <button type="button" class="rail-btn btn-sm-rail" id="ws-zoom-out" title="Zoom out (-)" data-i18n-title="pagesDrawer.zoomOutTitle">
             <span class="ico-slot" data-icon="zoom-out" data-size="15"></span>
           </button>
         </div>
@@ -346,26 +361,26 @@
 
   <!-- Insert Popover Menu (+ button menu) -->
   <div class="popover hide" id="insert-popover" role="menu">
-    <div class="popover-title">Insert at position <span id="ins-pos-label">1</span></div>
+    <div class="popover-title"><span data-i18n="workspace.insertAtPosition">Insert at position</span> <span id="ins-pos-label">1</span></div>
     <button type="button" class="popover-item" id="ins-blank-btn" role="menuitem">
       <span class="ico-slot" data-icon="file-plus"></span>
       <div>
-        <div class="pop-item-title">Blank Page</div>
-        <div class="pop-item-sub">Insert a clean A4 / matching page</div>
+        <div class="pop-item-title" data-i18n="workspace.blankPageTitle">Blank Page</div>
+        <div class="pop-item-sub" data-i18n="workspace.blankPageSub">Insert a clean A4 / matching page</div>
       </div>
     </button>
     <button type="button" class="popover-item" id="ins-file-btn" role="menuitem">
       <span class="ico-slot" data-icon="upload"></span>
       <div>
-        <div class="pop-item-title">Upload / Import File</div>
-        <div class="pop-item-sub">PDF, PNG, JPG, WEBP, or TXT/MD</div>
+        <div class="pop-item-title" data-i18n="workspace.uploadImportTitle">Upload / Import File</div>
+        <div class="pop-item-sub" data-i18n="workspace.uploadImportSub">PDF, PNG, JPG, WEBP, or TXT/MD</div>
       </div>
     </button>
     <button type="button" class="popover-item" id="ins-folder-btn" role="menuitem">
       <span class="ico-slot" data-icon="folder-plus"></span>
       <div>
-        <div class="pop-item-title">Import Folder</div>
-        <div class="pop-item-sub">Choose all files or a group from a folder</div>
+        <div class="pop-item-title" data-i18n="workspace.importFolderTitle">Import Folder</div>
+        <div class="pop-item-sub" data-i18n="workspace.importFolderSub">Choose all files or a group from a folder</div>
       </div>
     </button>
   </div>
@@ -374,10 +389,10 @@
   <div class="popover queue-group-popover hide" id="queue-group-popover" role="menu"></div>
 
   <!-- Bottom-Right View & Zoom Settings Popover -->
-  <div class="popover view-popover hide" id="view-settings-popover" role="dialog" aria-label="View and zoom settings"></div>
+  <div class="popover view-popover hide" id="view-settings-popover" role="dialog" aria-label="View and zoom settings" data-i18n-aria="viewSettings.dialogAria"></div>
 
   <!-- Quick-Tools Color Swatch Popover -->
-  <div class="popover color-popover hide" id="color-popover" role="dialog" aria-label="Choose active color"></div>
+  <div class="popover color-popover hide" id="color-popover" role="dialog" aria-label="Choose active color" data-i18n-aria="viewSettings.colorDialogAria"></div>
 
   <!-- Pages Drawer Overflow Menu Popover -->
   <div class="popover hide" id="pages-overflow-popover" role="menu"></div>
@@ -387,7 +402,7 @@
     <div class="studio-modal" id="studio-modal">
       <div class="studio-modal-head">
         <h3 id="studio-modal-title">Tool Options</h3>
-        <button type="button" class="btn-icon btn-xs" id="studio-modal-close" aria-label="Close modal">
+        <button type="button" class="btn-icon btn-xs" id="studio-modal-close" aria-label="Close modal" data-i18n-aria="pasteModal.closeAria">
           <span class="ico-slot" data-icon="x" data-size="16"></span>
         </button>
       </div>
@@ -403,30 +418,30 @@
         <div class="fi-pv-head-left">
           <span class="fi-ext-pill" id="fi-pv-badge">FILE</span>
           <div class="fi-pv-title-meta">
-            <div class="fi-pv-filename" id="fi-pv-filename">Preview</div>
+            <div class="fi-pv-filename" id="fi-pv-filename" data-i18n="folderImport.previewDefaultTitle">Preview</div>
             <div class="fi-pv-meta" id="fi-pv-meta"></div>
           </div>
         </div>
         <div class="fi-pv-head-right">
           <span class="fi-pv-pos" id="fi-pv-pos">1 / 1</span>
-          <button type="button" class="btn-icon btn-xs" id="fi-pv-close" aria-label="Close file preview" title="Close preview (Esc)">
+          <button type="button" class="btn-icon btn-xs" id="fi-pv-close" aria-label="Close file preview" data-i18n-aria="folderImport.previewCloseAria" title="Close preview (Esc)" data-i18n-title="folderImport.previewCloseTitle">
             <span class="ico-slot" data-icon="x" data-size="16"></span>
           </button>
         </div>
       </header>
       <div class="fi-preview-body" id="fi-preview-body"></div>
       <footer class="fi-preview-foot">
-        <label class="fi-pv-select-toggle" id="fi-pv-select-label" title="Toggle selection for import (Space)">
+        <label class="fi-pv-select-toggle" id="fi-pv-select-label" title="Toggle selection for import (Space)" data-i18n-title="folderImport.togglePreviewSelectTitle">
           <input type="checkbox" id="fi-pv-select-cb">
-          <span id="fi-pv-select-text">Selected for import</span>
+          <span id="fi-pv-select-text" data-i18n="folderImport.selectedForImport">Selected for import</span>
         </label>
         <div class="fi-pv-nav-group">
-          <button type="button" class="btn-outline btn-sm" id="fi-pv-prev" title="Previous file (Left arrow)">
+          <button type="button" class="btn-outline btn-sm" id="fi-pv-prev" title="Previous file (Left arrow)" data-i18n-title="folderImport.previousTitle">
             <span class="ico-slot" data-icon="arrow-left" data-size="14"></span>
-            <span>Previous</span>
+            <span data-i18n="folderImport.previous">Previous</span>
           </button>
-          <button type="button" class="btn-outline btn-sm" id="fi-pv-next" title="Next file (Right arrow)">
-            <span>Next</span>
+          <button type="button" class="btn-outline btn-sm" id="fi-pv-next" title="Next file (Right arrow)" data-i18n-title="folderImport.nextTitle">
+            <span data-i18n="folderImport.next">Next</span>
             <span class="ico-slot" data-icon="arrow-right" data-size="14"></span>
           </button>
         </div>
@@ -438,8 +453,8 @@
   <div class="busy-overlay hide" id="busy-overlay" role="status" aria-live="polite">
     <div class="busy-card">
       <div class="spinner"></div>
-      <div class="busy-title" id="busy-title">Merging files…</div>
-      <div class="busy-sub" id="busy-sub">Preparing Document Studio</div>
+      <div class="busy-title" id="busy-title" data-i18n="workspace.busyDefaultTitle">Merging files…</div>
+      <div class="busy-sub" id="busy-sub" data-i18n="workspace.busyDefaultSub">Preparing Document Studio</div>
       <progress id="busy-pb" max="100" value="0"></progress>
     </div>
   </div>
@@ -456,6 +471,12 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+  <!-- Localization (Loaded first before all app modules) -->
+  <script src="js/locales/en.js"></script>
+  <script src="js/locales/fr.js"></script>
+  <script src="js/locales/ar.js"></script>
+  <script src="js/i18n.js"></script>
 
   <!-- App Modules -->
   <script src="js/utils.js"></script>
