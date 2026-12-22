@@ -285,13 +285,26 @@ function openColorSwatchPopover(anchorEl) {
     applyColorToSelectedAnnotation(hex);
   };
 
+  const restoreSelectedBoxFocus = () => {
+    if (workspace.selectedItem?.kind !== "addedBox") return;
+    const boxContent = document.querySelector(`.added-text-box[data-box-id="${workspace.selectedItem.id}"] .added-box-content`);
+    if (boxContent) {
+      try { boxContent.focus({ preventScroll: true }); } catch { boxContent.focus(); }
+    }
+  };
+
   pop.querySelectorAll("[data-col]").forEach(btn => {
     btn.onclick = () => {
       applyCol(btn.dataset.col);
       pop.classList.add("hide");
+      restoreSelectedBoxFocus();
     };
   });
   $("#pop-custom-color").oninput = e => applyCol(e.target.value);
+  $("#pop-custom-color").onchange = e => {
+    applyCol(e.target.value);
+    restoreSelectedBoxFocus();
+  };
 }
 
 function applyColorToSelectedAnnotation(hex) {
@@ -500,6 +513,7 @@ async function jumpToPageNumber(pageNum) {
 
 async function printWorkspaceDocument() {
   if (!workspace.active) return;
+  if (typeof commitActiveRichTextBox === "function") commitActiveRichTextBox();
   if (workspace.format !== "pdf") {
     window.print();
     return;

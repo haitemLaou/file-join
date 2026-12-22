@@ -5,6 +5,117 @@ let _charDragState = null;      // { pageId, lineId, startIdx, endIdx }
 let _richSelectionState = null; // { targetType: "addedBox"|"inlinePatch", id, rootEl, start, end, collapsed }
 let _pendingCaretStyle = null;  // { id, offset, style }
 let _selectionListenerAttached = false;
+let _pendingEmptyBox = null;    // { pageId, boxId, preSnap }
+let _suppressNextInteractClick = false;
+
+function resetPendingTextBoxState() {
+  _pendingEmptyBox = null;
+  _pendingCaretStyle = null;
+  _richSelectionState = null;
+  _suppressNextInteractClick = false;
+}
+
+function _isAddedBoxModelEmpty(box) {
+  if (!box) return true;
+  const mode = box.displayMode || "text";
+  if (mode === "check" || mode === "cross") return false;
+  const raw = typeof box.text === "string" && box.text.length
+    ? box.text
+    : getRunsPlainText(getBoxRuns(box));
+  return String(raw || "").replace(/[\s\u200B-\u200D\uFEFF]+/g, "").length === 0;
+}
+
+function isTextBoxEmpty(el) {
+  if (!el) return true;
+  if (el.nodeType !== 1) {
+    if (typeof el.textContent === "string") {
+      return el.textContent.replace(/[\s\u200B-\u200D\uFEFF]+/g, "").length === 0;
+    }
+    return _isAddedBoxModelEmpty(el);
+  }
+
+  if (el.classList?.contains("added-text-box")) {
+    if (el.querySelector(".added-box-symbol")) return false;
+    const combInp = el.querySelector(".comb-input-hidden");
+    if (combInp) {
+      return String(combInp.value || "").replace(/[\s\u200B-\u200D\uFEFF]+/g, "").length === 0;
+    }
+    const contentEl = el.querySelector(".added-box-content");
+    return contentEl ? isTextBoxEmpty(contentEl) : true;
+  }
+
+  const clone = el.cloneNode(true);
+  clone.querySelectorAll("br").forEach(br => br.remove());
+  clone.querySelectorAll("span").forEach(sp => {
+    const cleaned = (sp.textContent || "").replace(/[\s\u200B-\u200D\uFEFF]+/g, "");
+    if (!cleaned.length) sp.remove();
+  });
+  return (clone.textContent || "").replace(/[\s\u200B-\u200D\uFEFF]+/g, "").length === 0;
+}
+
+function _registerPendingEmptyBox(pageId, boxId, preSnap) {
+  _pendingEmptyBox = { pageId, boxId, preSnap };
+}
+
+function _commitPendingEmptyBoxHistory(boxId, coalesceKey = null) {
+  if (!_pendingEmptyBox || _pendingEmptyBox.boxId !== boxId) {
+    pushHistory(coalesceKey);
+    return;
+  }
+  const { preSnap } = _pendingEmptyBox;
+  _pendingEmptyBox = null;
+  const now = Date.now();
+  workspace._lastCoalesceKey = coalesceKey;
+  workspace._lastCoalesceTime = now;
+  workspace.history.push(preSnap);
+  if (workspace.history.length > 80) workspace.history.shift();
+  workspace.future = [];
+  updateHistoryButtons();
+}
+
+function discardEmptyAddedBoxes({ excludeBoxId = null, syncUI = true } = {}) {
+  if (!workspace || !Array.isArray(workspace.pages)) return 0;
+  let removed = 0;
+
+  for (const pg of workspace.pages) {
+    const boxes = pg?.textEdits?.addedBoxes;
+    if (!Array.isArray(boxes) || !boxes.length) continue;
+
+    const keep = [];
+    for (const box of boxes) {
+      if (excludeBoxId && box.id === excludeBoxId) {
+        keep.push(box);
+        continue;
+      }
+      const boxEl = document.querySelector(`.added-text-box[data-box-id="${box.id}"]`);
+      const empty = boxEl ? isTextBoxEmpty(boxEl) : _isAddedBoxModelEmpty(box);
+      if (empty) {
+        removed++;
+        if (boxEl) boxEl.remove();
+        if (workspace.selectedItem?.kind === "addedBox" && workspace.selectedItem.id === box.id) {
+          workspace.selectedItem = null;
+        }
+        if (_pendingCaretStyle?.id === box.id) _pendingCaretStyle = null;
+        if (_richSelectionState?.targetType === "addedBox" && _richSelectionState.id === box.id) {
+          _richSelectionState = null;
+        }
+        if (_pendingEmptyBox?.boxId === box.id) _pendingEmptyBox = null;
+      } else {
+        keep.push(box);
+      }
+    }
+    if (keep.length !== boxes.length) {
+      pg.textEdits.addedBoxes = keep;
+    }
+  }
+
+  if (removed > 0 && syncUI) {
+    refreshSelectionUI();
+    updateHistoryButtons();
+    refreshWorkspaceMeta();
+  }
+  return removed;
+}
 
 function ensureRichSelectionListener() {
   if (_selectionListenerAttached) return;
@@ -56,11 +167,12 @@ function commitActiveRichTextBox() {
     const pageShell = boxEl?.closest(".doc-page-shell");
     const page = pageShell ? getPageById(pageShell.dataset.pageId) : null;
     const box = page?.textEdits?.addedBoxes?.find(b => b.id === _richSelectionState.id);
-    if (box) {
+    if (box && !isTextBoxEmpty(_richSelectionState.rootEl)) {
       const parsed = parseContentEditableToRuns(_richSelectionState.rootEl, box);
       syncBoxRunsMetadata(box, parsed);
     }
   }
+  discardEmptyAddedBoxes({ syncUI: false });
 }
 
 /* =========================================================
@@ -689,7 +801,12 @@ async function renderPageInteractiveLayer(interactLayer, editsLayer, pageModel, 
   // 3. Clicking empty space in Edit Text OR Add Text mode creates a new text box
   interactLayer.onclick = e => {
     if (e.target !== interactLayer) return;
+    if (_suppressNextInteractClick) {
+      _suppressNextInteractClick = false;
+      return;
+    }
     closeActiveInlineEditor();
+    commitActiveRichTextBox();
     if (isEditText || isAddText) {
       const rect = interactLayer.getBoundingClientRect();
       const ptX = clamp((e.clientX - rect.left) / zoom, 4, Math.max(4, pageModel.widthPt - 120));
@@ -698,6 +815,7 @@ async function renderPageInteractiveLayer(interactLayer, editsLayer, pageModel, 
     } else {
       workspace.selectedItem = null;
       refreshSelectionUI();
+      refreshWorkspaceMeta();
     }
   };
 }
@@ -979,6 +1097,7 @@ function attachInlineMoveBehavior(moveBtn, wrap, stateObj, pageModel, zoom) {
 
 function openLineInlineEditor(interactLayer, editsLayer, pageModel, ln, zoom) {
   closeActiveInlineEditor();
+  discardEmptyAddedBoxes({ syncUI: false });
   ensureRichSelectionListener();
   workspace.activePageId = pageModel.id;
   workspace.selectedItem = { kind: "hit", pageId: pageModel.id, id: ln.lineId, targetType: "line" };
@@ -1059,6 +1178,7 @@ function openLineInlineEditor(interactLayer, editsLayer, pageModel, ln, zoom) {
 
 function openWordInlineEditor(interactLayer, editsLayer, pageModel, ln, wd, rect, baseCanvas, zoom) {
   closeActiveInlineEditor();
+  discardEmptyAddedBoxes({ syncUI: false });
   ensureRichSelectionListener();
   const sampled = sampleRegionColors(baseCanvas, 1.5, rect);
   const wordStyle = { ...ln, bgColor: sampled.bgColor, color: sampled.color };
@@ -1181,6 +1301,7 @@ function openWordInlineEditor(interactLayer, editsLayer, pageModel, ln, wd, rect
 
 function openCharRangeInlineEditor(interactLayer, editsLayer, pageModel, ln, startIdx, endIdx, baseCanvas, zoom) {
   closeActiveInlineEditor();
+  discardEmptyAddedBoxes({ syncUI: false });
   ensureRichSelectionListener();
   const sliceChars = ln.chars.filter(c => c.index >= startIdx && c.index <= endIdx);
   if (!sliceChars.length) return;
@@ -1309,7 +1430,8 @@ function openCharRangeInlineEditor(interactLayer, editsLayer, pageModel, ln, sta
    ========================================================= */
 function createNewAddedBox(pageModel, xPt, yPt, interactLayer, editsLayer, zoom) {
   ensurePageModel(pageModel);
-  pushHistory();
+  discardEmptyAddedBoxes({ syncUI: false });
+  const preSnap = captureSnapshot();
   const st = workspace.style;
   const box = {
     id: nextId("box"),
@@ -1328,6 +1450,7 @@ function createNewAddedBox(pageModel, xPt, yPt, interactLayer, editsLayer, zoom)
     letterSpacing: 0
   };
   pageModel.textEdits.addedBoxes.push(box);
+  _registerPendingEmptyBox(pageModel.id, box.id, preSnap);
   workspace.activePageId = pageModel.id;
   workspace.selectedItem = { kind: "addedBox", pageId: pageModel.id, id: box.id };
 
@@ -1338,7 +1461,11 @@ function createNewAddedBox(pageModel, xPt, yPt, interactLayer, editsLayer, zoom)
   refreshWorkspaceMeta();
 
   const content = boxEl.querySelector(".added-box-content");
-  if (content) setTimeout(() => content.focus(), 0);
+  if (content) {
+    try { content.focus({ preventScroll: true }); } catch { content.focus(); }
+    setContentEditableSelectionOffsets(content, 0, 0);
+    _richSelectionState = { targetType: "addedBox", id: box.id, rootEl: content, start: 0, end: 0, collapsed: true };
+  }
 }
 
 function buildTextMiniToolbar(box, pageModel, boxEl, zoom) {
@@ -1458,7 +1585,6 @@ function buildTextMiniToolbar(box, pageModel, boxEl, zoom) {
         const next = applyStyleToRunRange(boxRuns, 0, len, action, box);
         syncBoxRunsMetadata(box, next);
       } else {
-        pushHistory(historyKey);
         const next = applyStyleToRunRange([normalizeRun({ text: " " }, box)], 0, 1, action, box);
         if (next[0]) Object.assign(box, { ...next[0], text: "", runs: [] });
       }
@@ -1514,17 +1640,22 @@ function buildTextMiniToolbar(box, pageModel, boxEl, zoom) {
       else if (action.type === "set") Object.assign(next, action.props);
 
       if (totalLen === 0) {
-        pushHistory(historyKey);
         box.bold = next.bold;
         box.italic = next.italic;
         box.fontFamily = next.fontFamily;
         box.fontSize = next.fontSize;
         box.color = next.color;
-        updateHistoryButtons();
+        content.style.font = buildCssFont(box.fontFamily, (box.fontSize || 14) * zoom, box.bold, box.italic);
+        content.style.color = box.color || "#111827";
+        const minH = Math.max(28, Math.round((box.fontSize || 14) * 1.6) + 10);
+        if (box.height < minH) {
+          box.height = clamp(minH, 24, pageModel.heightPt - box.y);
+          boxEl.style.minHeight = `${box.height * zoom}px`;
+        }
       }
       _pendingCaretStyle = { id: box.id, offset: s, style: normalizeRun({ ...next, text: "" }, box) };
       if (restoreSelection) {
-        content.focus();
+        try { content.focus({ preventScroll: true }); } catch { content.focus(); }
         setContentEditableSelectionOffsets(content, s, s);
       }
     }
@@ -1580,8 +1711,22 @@ function buildTextMiniToolbar(box, pageModel, boxEl, zoom) {
     applyRichActionToBox({ type: "set", props: { color: e.target.value } }, "rich_col_" + box.id, false);
   };
 
+  bar.querySelector("[data-act='color']").onchange = e => {
+    const content = boxEl.querySelector(".added-box-content");
+    const off = content ? getContentEditableSelectionOffsets(content) : { inside: false };
+    const s = off.inside ? off.start : (_richSelectionState?.id === box.id ? _richSelectionState.start : 0);
+    const en = off.inside ? off.end : (_richSelectionState?.id === box.id ? _richSelectionState.end : 0);
+    const curSum = getSelectionRunSummary(getBoxRuns(box), s, en, box);
+    if (curSum.color.toLowerCase() !== e.target.value.toLowerCase() || curSum.mixedColor) {
+      applyRichActionToBox({ type: "set", props: { color: e.target.value } }, "rich_col_" + box.id, true);
+    } else if (content) {
+      try { content.focus({ preventScroll: true }); } catch { content.focus(); }
+      setContentEditableSelectionOffsets(content, s, en);
+    }
+  };
+
   bar.querySelector("[data-act='spacing-range']").oninput = e => {
-    pushHistory("sp_" + box.id);
+    if (!_isAddedBoxModelEmpty(box)) pushHistory("sp_" + box.id);
     box.letterSpacing = Number(e.target.value) || 0;
     bar.querySelector("[data-sp-lbl]").textContent = `${box.letterSpacing} pt`;
     bar.querySelector("[data-act='spacing-btn']").classList.toggle("active", box.letterSpacing > 0);
@@ -1593,8 +1738,12 @@ function buildTextMiniToolbar(box, pageModel, boxEl, zoom) {
 
   swPop.querySelectorAll("[data-mode]").forEach(mBtn => {
     mBtn.onclick = () => {
-      pushHistory();
       const nextMode = mBtn.dataset.mode;
+      if (nextMode === "check" || nextMode === "cross") {
+        _commitPendingEmptyBoxHistory(box.id);
+      } else if (!_isAddedBoxModelEmpty(box)) {
+        pushHistory();
+      }
       box.displayMode = nextMode;
       if ((nextMode === "check" || nextMode === "cross") && box.width > 48) {
         box.width = 24;
@@ -1676,10 +1825,14 @@ function buildInteractiveAddedBox(box, pageModel, editsLayer, zoom) {
     combInp.style.inset = "0";
     combInp.style.opacity = "0.02";
     combInp.addEventListener("input", () => {
-      pushHistory("box_type_" + box.id);
+      const newVal = combInp.value;
+      if (newVal.replace(/[\s\u200B-\u200D\uFEFF]+/g, "").length > 0) {
+        _commitPendingEmptyBoxHistory(box.id, "box_type_" + box.id);
+      } else if (!_pendingEmptyBox || _pendingEmptyBox.boxId !== box.id) {
+        pushHistory("box_type_" + box.id);
+      }
       const oldRuns = getBoxRuns(box);
       const tailStyle = oldRuns[oldRuns.length - 1] || box;
-      const newVal = combInp.value;
       const nextRuns = [];
       let pos = 0;
       for (const r of oldRuns) {
@@ -1704,7 +1857,17 @@ function buildInteractiveAddedBox(box, pageModel, editsLayer, zoom) {
       });
       updateHistoryButtons();
     });
-    combInp.addEventListener("keydown", e => e.stopPropagation());
+    combInp.addEventListener("keydown", e => {
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (isTextBoxEmpty(el)) {
+          discardEmptyAddedBoxes({ syncUI: true });
+        } else {
+          combInp.blur();
+        }
+      }
+    });
     combWrap.appendChild(grid);
     combWrap.appendChild(combInp);
     el.appendChild(combWrap);
@@ -1730,7 +1893,12 @@ function buildInteractiveAddedBox(box, pageModel, editsLayer, zoom) {
     content.addEventListener("keydown", e => {
       e.stopPropagation();
       if (e.key === "Escape") {
-        content.blur();
+        e.preventDefault();
+        if (isTextBoxEmpty(el)) {
+          discardEmptyAddedBoxes({ syncUI: true });
+        } else {
+          content.blur();
+        }
         return;
       }
       if (e.key === "Enter") {
@@ -1741,7 +1909,7 @@ function buildInteractiveAddedBox(box, pageModel, editsLayer, zoom) {
         const curStyle = (_pendingCaretStyle && _pendingCaretStyle.id === box.id && _pendingCaretStyle.offset === s)
           ? _pendingCaretStyle.style
           : getSelectionRunSummary(getBoxRuns(box), s, en, box);
-        pushHistory("box_type_" + box.id);
+        _commitPendingEmptyBoxHistory(box.id, "box_type_" + box.id);
         const nextRuns = spliceRunsAt(getBoxRuns(box), s, en, "\n", curStyle, box);
         syncBoxRunsMetadata(box, nextRuns);
         renderRunsIntoRichElement(content, nextRuns, box, zoom);
@@ -1778,7 +1946,9 @@ function buildInteractiveAddedBox(box, pageModel, editsLayer, zoom) {
         const off = getContentEditableSelectionOffsets(content);
         const s = off.inside ? off.start : getRunsPlainText(getBoxRuns(box)).length;
         const en = off.inside ? off.end : s;
-        pushHistory("box_type_" + box.id);
+        if (e.data.replace(/[\s\u200B-\u200D\uFEFF]+/g, "").length > 0 || !_isAddedBoxModelEmpty(box)) {
+          _commitPendingEmptyBoxHistory(box.id, "box_type_" + box.id);
+        }
         const nextRuns = spliceRunsAt(getBoxRuns(box), s, en, e.data, _pendingCaretStyle.style, box);
         syncBoxRunsMetadata(box, nextRuns);
         renderRunsIntoRichElement(content, nextRuns, box, zoom);
@@ -1798,7 +1968,20 @@ function buildInteractiveAddedBox(box, pageModel, editsLayer, zoom) {
     });
 
     content.addEventListener("input", () => {
-      pushHistory("box_type_" + box.id);
+      const hasRawChars = (content.textContent || "").replace(/[\u200B-\u200D\uFEFF]+/g, "").length > 0;
+      if (!hasRawChars && !content.querySelector("br[data-nl='1']") && isTextBoxEmpty(content)) {
+        if (content.innerHTML !== "") content.innerHTML = "";
+        box.runs = [];
+        box.text = "";
+        _richSelectionState = { targetType: "addedBox", id: box.id, rootEl: content, start: 0, end: 0, collapsed: true };
+        updateHistoryButtons();
+        refreshWorkspaceMeta();
+        if (typeof el._syncMiniToolbar === "function") el._syncMiniToolbar();
+        return;
+      }
+      if (!isTextBoxEmpty(content) || !_pendingEmptyBox || _pendingEmptyBox.boxId !== box.id) {
+        _commitPendingEmptyBoxHistory(box.id, "box_type_" + box.id);
+      }
       const parsed = parseContentEditableToRuns(content, box);
       syncBoxRunsMetadata(box, parsed);
       const off = getContentEditableSelectionOffsets(content);
@@ -1825,7 +2008,9 @@ function buildInteractiveAddedBox(box, pageModel, editsLayer, zoom) {
       const st = (_pendingCaretStyle && _pendingCaretStyle.id === box.id)
         ? _pendingCaretStyle.style
         : getSelectionRunSummary(getBoxRuns(box), s, en, box);
-      pushHistory("box_type_" + box.id);
+      if (raw.replace(/[\s\u200B-\u200D\uFEFF]+/g, "").length > 0 || !_isAddedBoxModelEmpty(box)) {
+        _commitPendingEmptyBoxHistory(box.id, "box_type_" + box.id);
+      }
       const nextRuns = spliceRunsAt(getBoxRuns(box), s, en, raw, st, box);
       syncBoxRunsMetadata(box, nextRuns);
       renderRunsIntoRichElement(content, nextRuns, box, zoom);
@@ -1860,6 +2045,7 @@ function buildInteractiveAddedBox(box, pageModel, editsLayer, zoom) {
   const selectThis = () => {
     if (workspace.selectedItem?.kind === "addedBox" && workspace.selectedItem.id === box.id) return;
     closeActiveInlineEditor();
+    discardEmptyAddedBoxes({ excludeBoxId: box.id, syncUI: false });
     workspace.activePageId = pageModel.id;
     workspace.selectedItem = { kind: "addedBox", pageId: pageModel.id, id: box.id };
     syncToolbarToStyle(box);
@@ -1882,8 +2068,10 @@ function buildInteractiveAddedBox(box, pageModel, editsLayer, zoom) {
       const orig = { x: box.x, y: box.y, w: box.width, h: box.height };
       const preSnap = captureSnapshot();
       let changed = false;
+      let draggedPx = false;
 
       const onMove = mv => {
+        if (Math.abs(mv.clientX - sx) > 3 || Math.abs(mv.clientY - sy) > 3) draggedPx = true;
         const dx = (mv.clientX - sx) / zoom;
         const dy = (mv.clientY - sy) / zoom;
         changed = true;
@@ -1908,7 +2096,11 @@ function buildInteractiveAddedBox(box, pageModel, editsLayer, zoom) {
       const onUp = () => {
         window.removeEventListener("mousemove", onMove);
         window.removeEventListener("mouseup", onUp);
-        if (changed) {
+        if (draggedPx) {
+          _suppressNextInteractClick = true;
+          setTimeout(() => { _suppressNextInteractClick = false; }, 0);
+        }
+        if (changed && (!_pendingEmptyBox || _pendingEmptyBox.boxId !== box.id)) {
           workspace.history.push(preSnap);
           workspace.future = [];
           updateHistoryButtons();
@@ -1925,8 +2117,10 @@ function buildInteractiveAddedBox(box, pageModel, editsLayer, zoom) {
       const origX = box.x, origY = box.y;
       const preSnap = captureSnapshot();
       let moved = false;
+      let draggedPx = false;
 
       const onMove = mv => {
+        if (Math.abs(mv.clientX - sx) > 3 || Math.abs(mv.clientY - sy) > 3) draggedPx = true;
         const dx = (mv.clientX - sx) / zoom;
         const dy = (mv.clientY - sy) / zoom;
         if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) moved = true;
@@ -1938,7 +2132,11 @@ function buildInteractiveAddedBox(box, pageModel, editsLayer, zoom) {
       const onUp = () => {
         window.removeEventListener("mousemove", onMove);
         window.removeEventListener("mouseup", onUp);
-        if (moved) {
+        if (draggedPx) {
+          _suppressNextInteractClick = true;
+          setTimeout(() => { _suppressNextInteractClick = false; }, 0);
+        }
+        if (moved && (!_pendingEmptyBox || _pendingEmptyBox.boxId !== box.id)) {
           workspace.history.push(preSnap);
           workspace.future = [];
           updateHistoryButtons();
@@ -2000,6 +2198,17 @@ async function requestConfirmDeleteInlineText(onConfirmed) {
 async function requestDeleteSelectedElement() {
   const sel = workspace.selectedItem;
   if (!sel) return false;
+
+  if (sel.kind === "addedBox") {
+    const page = getPageById(sel.pageId);
+    const box = page?.textEdits?.addedBoxes?.find(b => b.id === sel.id);
+    const boxEl = document.querySelector(`.added-text-box[data-box-id="${sel.id}"]`);
+    if (box && (boxEl ? isTextBoxEmpty(boxEl) : _isAddedBoxModelEmpty(box))) {
+      discardEmptyAddedBoxes({ syncUI: true });
+      return true;
+    }
+  }
+
   const meta = getElementDeleteMeta(sel.kind);
 
   if (sel.kind === "hit" && _activeInlineEditor && typeof _activeInlineEditor.onDeleteKey === "function") {
@@ -2065,10 +2274,10 @@ function updateSelectedTextStyle(prop, value) {
     const page = getPageById(workspace.selectedItem.pageId);
     const box = page?.textEdits?.addedBoxes?.find(b => b.id === workspace.selectedItem.id);
     if (box) {
-      pushHistory("style_" + box.id + "_" + prop);
       const runs = getBoxRuns(box);
       const len = getRunsPlainText(runs).length;
       if (len > 0) {
+        pushHistory("style_" + box.id + "_" + prop);
         syncBoxRunsMetadata(box, applyStyleToRunRange(runs, 0, len, { type: "set", props: { [prop]: value } }, box));
       } else {
         box[prop] = value;
@@ -2081,6 +2290,12 @@ function updateSelectedTextStyle(prop, value) {
 
 function refreshSelectionUI() {
   $$(".added-text-box.selected").forEach(el => el.classList.remove("selected"));
+  $$(".added-text-box .text-mini-toolbar").forEach(tb => {
+    const owner = tb.closest(".added-text-box");
+    if (!owner || workspace.selectedItem?.kind !== "addedBox" || owner.dataset.boxId !== workspace.selectedItem.id) {
+      tb.remove();
+    }
+  });
   if (workspace.selectedItem?.kind === "addedBox") {
     const el = document.querySelector(`.added-text-box[data-box-id="${workspace.selectedItem.id}"]`);
     if (el) el.classList.add("selected");

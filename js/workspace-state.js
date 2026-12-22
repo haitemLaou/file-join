@@ -183,6 +183,7 @@ function resetWorkspaceState() {
   workspace._lastCoalesceKey = null;
   workspace._lastCoalesceTime = 0;
   workspace.pendingInsertAt = null;
+  if (typeof resetPendingTextBoxState === "function") resetPendingTextBoxState();
 }
 
 function captureSnapshot() {
@@ -227,6 +228,7 @@ function restoreSnapshot(snap) {
   }
   workspace.selectedPageIds = workspace.selectedPageIds.filter(id => workspace.pages.some(p => p.id === id));
   workspace.selectedItem = null;
+  if (typeof resetPendingTextBoxState === "function") resetPendingTextBoxState();
 }
 
 function isWorkspaceDirty() {
@@ -492,7 +494,12 @@ function pageHasEdits(pg) {
   if (!pg) return false;
   ensurePageModel(pg);
   if (pg.rotation || pg.cropBox) return true;
-  if (pg.textEdits.patchedItems.length > 0 || pg.textEdits.addedBoxes.length > 0) return true;
+  const hasRealAddedBox = pg.textEdits.addedBoxes.some(b =>
+    b.displayMode === "check" ||
+    b.displayMode === "cross" ||
+    String(b.text || "").replace(/[\s\u200B-\u200D\uFEFF]+/g, "").length > 0
+  );
+  if (pg.textEdits.patchedItems.length > 0 || hasRealAddedBox) return true;
   const an = pg.annotations;
   return Object.values(an).some(arr => Array.isArray(arr) && arr.length > 0);
 }

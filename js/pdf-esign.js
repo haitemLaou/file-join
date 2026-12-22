@@ -619,7 +619,8 @@ function placeSignatureAtPoint(pageModel, cx, cy) {
 
 function createTextBoxInRegion(pageModel, x, y, w, h) {
   ensurePageModel(pageModel);
-  pushHistory();
+  if (typeof discardEmptyAddedBoxes === "function") discardEmptyAddedBoxes({ syncUI: false });
+  const preSnap = captureSnapshot();
   const box = {
     id: nextId("box"),
     x: clamp(x, 2, Math.max(2, pageModel.widthPt - 60)),
@@ -637,6 +638,7 @@ function createTextBoxInRegion(pageModel, x, y, w, h) {
     letterSpacing: 0
   };
   pageModel.textEdits.addedBoxes.push(box);
+  if (typeof _registerPendingEmptyBox === "function") _registerPendingEmptyBox(pageModel.id, box.id, preSnap);
   workspace.activePageId = pageModel.id;
   workspace.activeTool = "add-text";
   workspace.toolMode = "edit-text";
@@ -646,7 +648,9 @@ function createTextBoxInRegion(pageModel, x, y, w, h) {
   updateHistoryButtons();
   refreshAllDocOverlays().then(() => {
     const content = document.querySelector(`.added-text-box[data-box-id="${box.id}"] .added-box-content`);
-    if (content) content.focus();
+    if (content) {
+      try { content.focus({ preventScroll: true }); } catch { content.focus(); }
+    }
   });
   refreshWorkspaceMeta();
 }

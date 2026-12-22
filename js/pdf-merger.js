@@ -865,7 +865,7 @@ async function createPdfPageFromImageFile(file, options = {}) {
   await ensurePdfJsWorker();
   const { PDFDocument } = PDFLib;
   const sizeMode = options.sizeMode || "match"; // "match" | "a4-portrait" | "a4-landscape" | "exact"
-  const displayName = String(options.name || file.name || "Screenshot.png").trim() || "Screenshot.png";
+  const displayName = String(options.name || file.name || "Pasted_Image.png").trim() || "Pasted_Image.png";
 
   const bytesRaw = new Uint8Array(await file.arrayBuffer());
   const isPngSig = bytesRaw.length >= 4 && bytesRaw[0] === 0x89 && bytesRaw[1] === 0x50 && bytesRaw[2] === 0x4E && bytesRaw[3] === 0x47;

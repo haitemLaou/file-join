@@ -216,6 +216,7 @@ function updateZoomUI() {
    Top Mode Tabs & Left Collapsible Panel (Zone 2)
    ========================================================= */
 function setTopStudioTab(tabName) {
+  if (typeof discardEmptyAddedBoxes === "function") discardEmptyAddedBoxes({ syncUI: false });
   workspace.activeTopTab = tabName;
   workspace.leftPanelOpen = true;
   if (workspace.viewMode === "grid") {
@@ -455,6 +456,7 @@ function wireEditLeftPanelEvents() {
    Tool Activation, Quick-Tools Pill & Contextual Sub-bar
    ========================================================= */
 function switchToEditTextTool() {
+  if (typeof discardEmptyAddedBoxes === "function") discardEmptyAddedBoxes({ syncUI: false });
   workspace.activeTool = workspace.activeTool === "edit-text" ? "hand" : "edit-text";
   workspace.toolMode = workspace.activeTool === "edit-text" ? "edit-text" : "view";
   workspace.textSubTool = "select";
@@ -476,6 +478,7 @@ async function setActiveStudioTool(tool) {
     return;
   }
   if (tool === "esign-quick") {
+    if (typeof discardEmptyAddedBoxes === "function") discardEmptyAddedBoxes({ syncUI: false });
     workspace.activeTopTab = "esign";
     workspace.leftPanelOpen = true;
     workspace.activeTool = "esign";
@@ -486,6 +489,9 @@ async function setActiveStudioTool(tool) {
     return;
   }
 
+  if (tool !== "add-text" && typeof discardEmptyAddedBoxes === "function") {
+    discardEmptyAddedBoxes({ syncUI: false });
+  }
   if (workspace.activeTool === "crop" && tool !== "crop") {
     _cropDraft = null;
   }
@@ -709,6 +715,7 @@ async function renderWorkspace() {
    ========================================================= */
 async function openGridOrganizerView() {
   if (workspace.format !== "pdf") return;
+  if (typeof discardEmptyAddedBoxes === "function") discardEmptyAddedBoxes({ syncUI: false });
   workspace.viewMode = "grid";
   workspace.activeTool = "hand";
   _cropDraft = null;
@@ -1188,6 +1195,7 @@ function createDocPageWrapper(pg, index) {
     refreshWorkspaceMeta();
     if (e.target === shell || e.target === vp || e.target === canvas) {
       closeOpenCommentPopover();
+      if (typeof discardEmptyAddedBoxes === "function") discardEmptyAddedBoxes({ syncUI: false });
       if (workspace.selectedItem) {
         workspace.selectedItem = null;
         refreshAllDocOverlays();

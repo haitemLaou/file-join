@@ -1,9 +1,24 @@
-/* clipboard-paste.js – Global Ctrl+V screenshot paste for Staging Queue and Document Studio Workspace */
+/* clipboard-paste.js – Global Ctrl+V / Win+V universal image paste for Staging Queue and Document Studio Workspace */
 
 let _pasteBackdropEl = null;
 let _pasteModalState = null;
 let _pasteKeyHandler = null;
 let _pastePrevFocus = null;
+
+const _CLIPBOARD_IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|svg|avif|ico|tiff?)$/i;
+const _CLIPBOARD_EXT_TO_MIME = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+  bmp: "image/bmp",
+  svg: "image/svg+xml",
+  avif: "image/avif",
+  ico: "image/x-icon",
+  tif: "image/tiff",
+  tiff: "image/tiff"
+};
 
 function isPasteChoiceModalOpen() {
   return Boolean(_pasteBackdropEl && !_pasteBackdropEl.classList.contains("hide"));
@@ -31,24 +46,59 @@ function _isEditableFocusTarget(el) {
   return false;
 }
 
-function _formatScreenshotTimestamp(date = new Date()) {
+function _isPdfContentEditableTarget(el) {
+  if (!el || !el.closest) return false;
+  return Boolean(el.closest(".added-box-content, .inline-pdf-richtext"));
+}
+
+function _isImageMime(mimeType) {
+  return String(mimeType || "").trim().toLowerCase().startsWith("image/");
+}
+
+function _hasImageExtension(filename) {
+  return _CLIPBOARD_IMAGE_EXT_RE.test(String(filename || "").trim());
+}
+
+function _extToImageMime(filename) {
+  const ext = (String(filename || "").trim().split(".").pop() || "").toLowerCase();
+  return _CLIPBOARD_EXT_TO_MIME[ext] || "";
+}
+
+function _isGenericClipboardImageName(filename) {
+  const n = String(filename || "").trim().toLowerCase();
+  return !n || n === "blob" || /^image(\.[a-z0-9]+)?$/.test(n);
+}
+
+function _formatImageTimestamp(date = new Date()) {
   const p2 = n => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${p2(date.getMonth() + 1)}-${p2(date.getDate())}_${p2(date.getHours())}-${p2(date.getMinutes())}-${p2(date.getSeconds())}`;
 }
 
-function _mimeToImageExt(mimeType) {
-  const lower = String(mimeType || "").toLowerCase();
-  if (lower.includes("jpeg") || lower.includes("jpg")) return { ext: "jpg", mime: "image/jpeg" };
-  if (lower.includes("webp")) return { ext: "webp", mime: "image/webp" };
-  if (lower.includes("png")) return { ext: "png", mime: "image/png" };
-  return { ext: "png", mime: "image/png", needsPngConvert: true };
+async function _detectClipboardImageFormat(rawBlob, hintMime, hintName) {
+  const header = new Uint8Array(await rawBlob.slice(0, 16).arrayBuffer());
+  const isPng = header.length >= 4 && header[0] === 0x89 && header[1] === 0x50 && header[2] === 0x4E && header[3] === 0x47;
+  const isJpg = header.length >= 3 && header[0] === 0xFF && header[1] === 0xD8 && header[2] === 0xFF;
+
+  if (isPng) {
+    return { ext: "png", mime: "image/png", needsPngConvert: false };
+  }
+  if (isJpg) {
+    const origExt = (String(hintName || "").split(".").pop() || "").toLowerCase();
+    return { ext: origExt === "jpeg" ? "jpeg" : "jpg", mime: "image/jpeg", needsPngConvert: false };
+  }
+
+  const lowerMime = String(hintMime || rawBlob.type || "").toLowerCase();
+  const lowerName = String(hintName || "").toLowerCase();
+  const isSvg = lowerMime.includes("svg") || lowerName.endsWith(".svg");
+  return { ext: "png", mime: "image/png", needsPngConvert: true, isSvg };
 }
 
-function _dedupeScreenshotFilename(baseName, ext) {
+function _dedupeImageFilename(baseName, ext, extraUsedNames = null) {
   const usedNames = new Set([
     ...(typeof files !== "undefined" ? files.map(f => f.name.toLowerCase()) : []),
     ...(workspace.pages || []).map(p => String(p.sourceName || "").toLowerCase()),
-    ...((workspace.nonPdf?.zipEntries || []).map(z => String(z.name || "").toLowerCase()))
+    ...((workspace.nonPdf?.zipEntries || []).map(z => String(z.name || "").toLowerCase())),
+    ...(extraUsedNames ? [...extraUsedNames] : [])
   ]);
   let candidate = `${baseName}.${ext}`;
   let suffix = 2;
@@ -59,19 +109,62 @@ function _dedupeScreenshotFilename(baseName, ext) {
   return candidate;
 }
 
-async function _normalizeClipboardImageFile(rawBlob, mimeType) {
-  const info = _mimeToImageExt(mimeType || rawBlob.type);
-  const stamp = _formatScreenshotTimestamp(new Date());
-  const filename = _dedupeScreenshotFilename(`Screenshot_${stamp}`, info.ext);
+async function _blobToLosslessPngBlob(rawBlob) {
+  let bm = null;
+  try {
+    bm = await createImageBitmap(rawBlob);
+    if (bm && bm.width > 0 && bm.height > 0) {
+      const canvas = document.createElement("canvas");
+      canvas.width = bm.width;
+      canvas.height = bm.height;
+      canvas.getContext("2d").drawImage(bm, 0, 0);
+      const pngBlob = await new Promise(r => canvas.toBlob(r, "image/png"));
+      if (pngBlob) return pngBlob;
+    }
+  } catch {} finally {
+    if (bm && typeof bm.close === "function") {
+      try { bm.close(); } catch {}
+    }
+  }
+
+  const url = URL.createObjectURL(rawBlob);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Unsupported or unreadable image format"));
+      el.src = url;
+    });
+    const w = Math.max(1, img.naturalWidth || img.width || 800);
+    const h = Math.max(1, img.naturalHeight || img.height || 600);
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+    const pngBlob = await new Promise(r => canvas.toBlob(r, "image/png"));
+    if (!pngBlob) throw new Error("Failed to encode image as PNG");
+    return pngBlob;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function _normalizeClipboardImageFile(rawBlob, mimeType, originalName = "", fromExplorer = false, extraUsedNames = null) {
+  const info = await _detectClipboardImageFormat(rawBlob, mimeType, originalName);
+  const preserveName = fromExplorer && originalName && !_isGenericClipboardImageName(originalName);
+  const baseName = preserveName
+    ? (String(originalName).replace(/\.[^.]+$/, "").trim() || `Pasted_Image_${_formatImageTimestamp(new Date())}`)
+    : `Pasted_Image_${_formatImageTimestamp(new Date())}`;
+
+  const filename = _dedupeImageFilename(baseName, info.ext, extraUsedNames);
+  if (extraUsedNames) extraUsedNames.add(filename.toLowerCase());
 
   if (info.needsPngConvert) {
-    const bm = await createImageBitmap(rawBlob);
-    const canvas = document.createElement("canvas");
-    canvas.width = bm.width;
-    canvas.height = bm.height;
-    canvas.getContext("2d").drawImage(bm, 0, 0);
-    if (typeof bm.close === "function") bm.close();
-    const pngBlob = await new Promise(r => canvas.toBlob(r, "image/png"));
+    let sourceBlob = rawBlob;
+    if (info.isSvg && (!sourceBlob.type || !sourceBlob.type.includes("svg"))) {
+      sourceBlob = new Blob([rawBlob], { type: "image/svg+xml" });
+    }
+    const pngBlob = await _blobToLosslessPngBlob(sourceBlob);
     return new File([pngBlob], filename, { type: "image/png", lastModified: Date.now() });
   }
 
@@ -124,7 +217,7 @@ function _ensurePasteChoiceModalDom() {
       <div class="studio-modal-head">
         <div class="row" style="gap:8px">
           <span class="pc-head-ico">${iconSvg("clipboard", 16)}</span>
-          <h3 id="pc-modal-title">Paste Screenshot</h3>
+          <h3 id="pc-modal-title">Paste Image</h3>
         </div>
         <button type="button" class="btn-icon btn-xs" id="pc-close-btn" aria-label="Close modal">
           ${iconSvg("x", 16)}
@@ -228,18 +321,27 @@ function _attachPasteModalKeyboardTrap(backdrop) {
 /* =========================================================
    Context A: Staging View Paste
    ========================================================= */
-async function _handleStagingScreenshotPaste(file) {
-  await addFiles([file]);
-  const added = files[files.length - 1];
-  if (added) {
+async function _handleStagingImagePaste(fileOrFiles) {
+  const list = Array.isArray(fileOrFiles) ? fileOrFiles : [fileOrFiles];
+  if (!list.length) return;
+  const prevCount = typeof files !== "undefined" ? files.length : 0;
+  await addFiles(list);
+  const addedItems = typeof files !== "undefined" ? files.slice(prevCount) : [];
+  addedItems.forEach((added, idx) => {
     const card = document.querySelector(`.card[data-id="${added.id}"]`);
     if (card) {
       card.classList.add("card-just-pasted");
-      card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      if (idx === addedItems.length - 1) {
+        card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
       setTimeout(() => card.classList.remove("card-just-pasted"), 1800);
     }
+  });
+  if (list.length === 1) {
+    toast(t("toasts.screenshotPastedQueue", { name: list[0].name }));
+  } else {
+    toast(t("toasts.imagesPastedQueue", { count: list.length }));
   }
-  toast(t("toasts.screenshotPastedQueue", { name: file.name }));
 }
 
 /* =========================================================
@@ -465,7 +567,7 @@ function _scrollToWorkspacePage(pageId, focusSelectedAnnot = false) {
 async function _executePdfPasteChoice() {
   if (!_pasteModalState) return;
   const { file, dims, choice } = _pasteModalState;
-  const customName = ($("#pc-name-inp")?.value || file.name || "Screenshot.png").trim();
+  const customName = ($("#pc-name-inp")?.value || file.name || "Pasted_Image.png").trim();
 
   if (choice === "page") {
     const totalPages = workspace.pages.length;
@@ -635,7 +737,7 @@ async function _openNonPdfPasteFallbackModal(file) {
 
   if (isZip) {
     $("#pc-zip-append-btn").onclick = async () => {
-      const rawName = ($("#pc-name-inp")?.value || file.name || "Screenshot.png").trim();
+      const rawName = ($("#pc-name-inp")?.value || file.name || "Pasted_Image.png").trim();
       const ext = file.name.split(".").pop() || "png";
       const entryName = cleanName(rawName, ext);
       closePasteChoiceModal();
@@ -737,34 +839,168 @@ async function _openNonPdfPasteFallbackModal(file) {
 }
 
 /* =========================================================
-   Global Window Paste Listener
+   Global Window Paste Listener (Ctrl+V & Win+V Universal Image Paste)
    ========================================================= */
-function _findClipboardImageItem(clipboardData) {
-  if (!clipboardData) return null;
+function _extractClipboardImageSpecs(clipboardData) {
+  if (!clipboardData) return { specs: [], plainText: "", htmlStr: "", hasSeparateText: false };
+
+  const plainText = clipboardData.getData?.("text/plain") || "";
+  const htmlStr = clipboardData.getData?.("text/html") || "";
+  const trimmedPlain = plainText.trim();
+  const specs = [];
+  const seenFileRefs = new Set();
+  const seenNameSizes = new Set();
+
+  // 1. clipboardData.items (screenshots, Win+V history picks, browser "Copy image", Office apps)
   const items = [...(clipboardData.items || [])];
   for (const item of items) {
-    if (item && item.type && item.type.startsWith("image/")) {
-      const f = typeof item.getAsFile === "function" ? item.getAsFile() : null;
-      if (f && f.size > 0) return { blob: f, mime: item.type };
-    }
+    if (!item || item.kind !== "file" || !_isImageMime(item.type)) continue;
+    const f = typeof item.getAsFile === "function" ? item.getAsFile() : null;
+    if (!f || f.size <= 0) continue;
+    seenFileRefs.add(f);
+    seenNameSizes.add(`${f.name || ""}|${f.size}`);
+    specs.push({
+      kind: "blob",
+      blob: f,
+      mime: item.type || f.type,
+      name: f.name || "",
+      fromExplorer: Boolean(f.name && !_isGenericClipboardImageName(f.name))
+    });
   }
-  const rawFiles = [...(clipboardData.files || [])];
+
+  // 2. clipboardData.files (Windows Explorer file copy — including empty file.type)
+  const rawFiles = Array.from(clipboardData.files || []);
   for (const f of rawFiles) {
-    if (f && f.type && f.type.startsWith("image/") && f.size > 0) {
-      return { blob: f, mime: f.type };
+    if (!f || f.size <= 0) continue;
+    if (!_isImageMime(f.type) && !_hasImageExtension(f.name)) continue;
+    const key = `${f.name || ""}|${f.size}`;
+    if (seenFileRefs.has(f) || seenNameSizes.has(key)) {
+      const existing = specs.find(s => s.blob === f || `${s.name}|${s.blob.size}` === key);
+      if (existing && f.name && !_isGenericClipboardImageName(f.name)) {
+        existing.fromExplorer = true;
+        existing.name = f.name;
+      }
+      continue;
+    }
+    seenFileRefs.add(f);
+    seenNameSizes.add(key);
+    specs.push({
+      kind: "blob",
+      blob: f,
+      mime: f.type || _extToImageMime(f.name) || "",
+      name: f.name || "",
+      fromExplorer: true
+    });
+  }
+
+  let htmlHasText = false;
+  let singleImgSrc = "";
+  let singleImgAlt = "";
+
+  if (htmlStr && /<img\b/i.test(htmlStr)) {
+    try {
+      const doc = new DOMParser().parseFromString(htmlStr, "text/html");
+      const imgs = [...doc.querySelectorAll("img[src]")];
+      const htmlText = (doc.body?.textContent || "").replace(/\s+/g, " ").trim();
+      htmlHasText = htmlText.length > 0;
+
+      if (imgs.length === 1) {
+        singleImgSrc = (imgs[0].getAttribute("src") || "").trim();
+        singleImgAlt = (imgs[0].getAttribute("alt") || "").trim();
+      }
+
+      // 3. HTML fallback when no binary file is present in items or files
+      if (specs.length === 0) {
+        for (const imgEl of imgs) {
+          const src = (imgEl.getAttribute("src") || "").trim();
+          if (!src) continue;
+          const alt = (imgEl.getAttribute("alt") || "").trim();
+          if (/^data:image\//i.test(src)) {
+            const hasParagraph = (trimmedPlain.length > 0 && trimmedPlain !== src && trimmedPlain !== alt) || htmlText.length > 0;
+            if (!hasParagraph) specs.push({ kind: "dataUrl", src });
+            break;
+          }
+          if (/^https?:\/\//i.test(src)) {
+            const hasParagraph = (trimmedPlain.length > 0 && trimmedPlain !== src && trimmedPlain !== alt) || htmlText.length > 0;
+            if (!hasParagraph) specs.push({ kind: "remoteUrl", src });
+            break;
+          }
+        }
+      }
+    } catch {}
+  }
+
+  const hasSeparateText = trimmedPlain.length > 0 &&
+    trimmedPlain !== singleImgSrc &&
+    (!singleImgAlt || trimmedPlain !== singleImgAlt || htmlHasText);
+
+  return { specs, plainText, htmlStr, hasSeparateText, htmlHasText };
+}
+
+function _decodeDataUrlToBlob(dataUrl) {
+  const match = String(dataUrl).match(/^data:(image\/[^;,]+)((?:;[^,]*)*),(.*)$/i);
+  if (!match) throw new Error("Invalid image data URI");
+  const mime = match[1].toLowerCase();
+  const params = match[2] || "";
+  const payload = match[3] || "";
+  if (/;base64/i.test(params)) {
+    const cleanB64 = payload.replace(/\s+/g, "");
+    const bin = atob(cleanB64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: mime });
+  }
+  return new Blob([decodeURIComponent(payload)], { type: mime });
+}
+
+async function _fetchRemoteImageBlob(url) {
+  let res;
+  try {
+    res = await fetch(url, { mode: "cors" });
+  } catch (err) {
+    const corsErr = new Error(err?.message || "Blocked by CORS");
+    corsErr.isCors = true;
+    throw corsErr;
+  }
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  const blob = await res.blob();
+  if (!blob || blob.size <= 0) {
+    throw new Error("Empty image response");
+  }
+  return blob;
+}
+
+async function _resolveClipboardSpecsToFiles(specs) {
+  const extraUsedNames = new Set();
+  const normalized = [];
+  for (const spec of specs) {
+    if (spec.kind === "blob") {
+      normalized.push(await _normalizeClipboardImageFile(spec.blob, spec.mime, spec.name, spec.fromExplorer, extraUsedNames));
+    } else if (spec.kind === "dataUrl") {
+      const blob = _decodeDataUrlToBlob(spec.src);
+      normalized.push(await _normalizeClipboardImageFile(blob, blob.type, "", false, extraUsedNames));
+    } else if (spec.kind === "remoteUrl") {
+      const blob = await _fetchRemoteImageBlob(spec.src);
+      normalized.push(await _normalizeClipboardImageFile(blob, blob.type, "", false, extraUsedNames));
     }
   }
-  return null;
+  return normalized;
 }
 
 window.addEventListener("paste", async e => {
-  const imgEntry = _findClipboardImageItem(e.clipboardData);
-  if (!imgEntry) return; // No image in clipboard -> preserve normal text pasting everywhere
+  const { specs, hasSeparateText, htmlHasText } = _extractClipboardImageSpecs(e.clipboardData);
+  if (!specs.length) return; // No image in clipboard -> preserve normal text pasting everywhere
 
-  // If user is actively typing in an input/contenteditable and clipboard also carries plain text, let normal text paste run
+  const isPdfRichBox = _isPdfContentEditableTarget(document.activeElement) || _isPdfContentEditableTarget(e.target);
   const isTyping = _isEditableFocusTarget(document.activeElement) || _isEditableFocusTarget(e.target);
-  const plainText = e.clipboardData?.getData?.("text/plain") || "";
-  if (isTyping && plainText.length > 0) return;
+  const hasExplorerFiles = specs.some(s => s.fromExplorer);
+
+  // If user is typing in an editable target and clipboard carries real copied text (e.g. Excel cells / web text), let normal text paste run
+  if (isTyping && hasSeparateText && (!hasExplorerFiles || htmlHasText)) {
+    return;
+  }
 
   if (_isAnyBlockingModalOpen()) {
     e.preventDefault();
@@ -775,22 +1011,36 @@ window.addEventListener("paste", async e => {
   e.preventDefault();
   e.stopPropagation();
 
+  const focusedAddedBoxEl = isPdfRichBox
+    ? (document.activeElement?.closest?.(".added-text-box") || e.target?.closest?.(".added-text-box"))
+    : null;
+
   try {
-    const file = await _normalizeClipboardImageFile(imgEntry.blob, imgEntry.mime);
+    const imageFiles = await _resolveClipboardSpecsToFiles(specs);
+    if (!imageFiles.length) return;
+
+    if (focusedAddedBoxEl && typeof isTextBoxEmpty === "function" && isTextBoxEmpty(focusedAddedBoxEl)) {
+      if (typeof discardEmptyAddedBoxes === "function") discardEmptyAddedBoxes({ syncUI: true });
+    }
+
     if (!workspace.active) {
       const staging = $("#staging-view");
       if (staging && !staging.classList.contains("hide")) {
-        await _handleStagingScreenshotPaste(file);
+        await _handleStagingImagePaste(imageFiles);
       }
       return;
     }
 
     if (workspace.format === "pdf") {
-      await _openPdfPasteChoiceModal(file);
+      await _openPdfPasteChoiceModal(imageFiles[0]);
     } else {
-      await _openNonPdfPasteFallbackModal(file);
+      await _openNonPdfPasteFallbackModal(imageFiles[0]);
     }
   } catch (err) {
-    toast(t("toasts.pasteFailed", { err: err.message || err }), "err", 4200);
+    if (err && err.isCors) {
+      toast(t("toasts.pasteImageCorsBlocked"), "err", 4800);
+    } else {
+      toast(t("toasts.pasteFailed", { err: err.message || err }), "err", 4200);
+    }
   }
 }, true);

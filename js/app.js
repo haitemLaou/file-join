@@ -566,6 +566,7 @@ document.addEventListener("keydown", e => {
     }
     closeInsertPopover();
     closeActiveInlineEditor();
+    if (typeof discardEmptyAddedBoxes === "function") discardEmptyAddedBoxes();
     closeOpenCommentPopover();
     $("#view-settings-popover")?.classList.add("hide");
     $("#color-popover")?.classList.add("hide");

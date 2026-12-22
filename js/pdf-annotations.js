@@ -28,6 +28,7 @@ function buildSmoothInkSvgPath(points, zoom = 1) {
 function selectAnnotationItem(kind, pageId, id) {
   closeActiveInlineEditor();
   closeOpenCommentPopover();
+  if (typeof discardEmptyAddedBoxes === "function") discardEmptyAddedBoxes({ syncUI: false });
   workspace.activePageId = pageId;
   workspace.selectedItem = { kind, pageId, id };
   refreshWorkspaceMeta();
