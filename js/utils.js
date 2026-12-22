@@ -2,7 +2,30 @@
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const fmtSize = b => b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(1) + " KB" : (b / 1048576).toFixed(2) + " MB";
+
+function formatFileSize(bytes) {
+  const b = Math.max(0, Number(bytes) || 0);
+  if (b < 1024) return `${Math.round(b)} B`;
+  if (b < 1048576) return `${(b / 1024).toFixed(1)} KB`;
+  if (b < 1073741824) return `${(b / 1048576).toFixed(2)} MB`;
+  return `${(b / 1073741824).toFixed(2)} GB`;
+}
+const fmtSize = formatFileSize;
+
+/**
+ * Safely renders hierarchical file/folder paths in left-to-right segment order
+ * even when segments mix Arabic (RTL), French, and English (LTR) text.
+ */
+function renderSafePath(pathStr, separator = "/") {
+  const raw = String(pathStr || "").replace(/\\/g, "/");
+  const segments = raw.split("/").filter(Boolean);
+  if (!segments.length) return `<span class="bidi-path" dir="ltr"></span>`;
+  const sepHtml = `<span class="bidi-sep" aria-hidden="true">${esc(separator)}</span>`;
+  const segHtml = segments
+    .map(seg => `<bdi class="bidi-seg">${esc(seg)}</bdi>`)
+    .join(sepHtml);
+  return `<span class="bidi-path" dir="ltr">${segHtml}</span>`;
+}
 const tick = () => new Promise(r => setTimeout(r, 0));
 const MAX = 300 * 1048576;
 const buf = f => f.file.arrayBuffer();

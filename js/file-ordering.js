@@ -1,6 +1,6 @@
 /* file-ordering.js – state, adding files, ordering and rank validation */
 let files=[],pending={},insertAt=null,uid=0,custom=false,dragId=null,resultBlob=null;
-function getSelectedFiles(){return files.filter(f=>f.selected!==false)}
+function getSelectedFiles(){return files.filter(f=>f.selected!==false&&(f.size||0)<=MAX)}
 function extractQueuePathMeta(rawItem,f){
   const fromObj=rawItem&&typeof rawItem==="object"&&!(rawItem instanceof Blob);
   const rawRel=(fromObj&&rawItem.relativePath)||f.webkitRelativePath||f._relativePath||"";
@@ -20,7 +20,7 @@ async function addFiles(list,at){
     if(typeof isSkippableSystemFile==="function"&&isSkippableSystemFile(f.name))continue;
     const d=(isWrapped&&rawItem.detected)||await detect(f);
     const meta=extractQueuePathMeta(rawItem,f);
-    const selected=isWrapped&&typeof rawItem.selected==="boolean"?rawItem.selected:true;
+    const selected=f.size>MAX?false:(isWrapped&&typeof rawItem.selected==="boolean"?rawItem.selected:true);
     add.push({id:++uid,file:f,name:f.name,size:f.size,selected,...meta,...d});
     if(d.badKey||d.bad)errs.push(`${f.name}: ${d.badKey?t(d.badKey,d.badParams||{}):d.bad}`);
   }

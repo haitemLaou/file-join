@@ -5,16 +5,16 @@ const SKIP_SYSTEM_FILENAMES = new Set([".ds_store", "thumbs.db", "desktop.ini"])
 const FOLDER_FORMAT_META = {
   pdf:   { key: "pdf",   labelKey: "folderImport.fmtPdf",   chipCls: "chip-pdf" },
   img:   { key: "img",   labelKey: "folderImport.fmtImg",   chipCls: "chip-img" },
-  txt:   { key: "txt",   labelKey: "folderImport.fmtTxt",   chipCls: "chip-txt" },
+  docx:  { key: "docx",  labelKey: "folderImport.fmtDocx",  chipCls: "chip-doc" },
   xls:   { key: "xls",   labelKey: "folderImport.fmtXls",   chipCls: "chip-xls" },
   csv:   { key: "csv",   labelKey: "folderImport.fmtCsv",   chipCls: "chip-xls" },
-  docx:  { key: "docx",  labelKey: "folderImport.fmtDocx",  chipCls: "chip-doc" },
+  txt:   { key: "txt",   labelKey: "folderImport.fmtTxt",   chipCls: "chip-txt" },
   other: { key: "other", labelKey: "folderImport.fmtOther", chipCls: "chip-zip" }
 };
+const FOLDER_CATEGORY_ORDER = ["pdf", "img", "docx", "xls", "txt", "other"];
 const FOLDER_LOOSE_KEY = "__LOOSE_FILES__";
 const FOLDER_DEFAULT_KEY = "__DEFAULT_FOLDER__";
-
-const FOLDER_FORMAT_ORDER = ["pdf", "img", "txt", "xls", "csv", "docx", "other"];
+const FOLDER_MEM_WARN_BYTES = 500 * 1024 * 1024;
 
 let activeFolderModalState = null;
 let activeFolderPreviewState = null;
@@ -213,6 +213,9 @@ function sortFolderItems(items, sortMode = "natural") {
       return compareNaturalStrings(a.detected?.ext || "", b.detected?.ext || "")
         || compareNaturalStrings(a.name, b.name);
     }
+    if (sortMode === "size-desc") {
+      return (b.size || 0) - (a.size || 0) || compareNaturalStrings(a.name, b.name);
+    }
     if (sortMode === "date") {
       return (b.lastModified || 0) - (a.lastModified || 0) || compareNaturalStrings(a.name, b.name);
     }
@@ -239,7 +242,7 @@ function filterFolderItemsByQuery(items, query) {
 function getCompatibleSummaryForFolder(checkedItems, mode) {
   if (!checkedItems.length) return t("folderImport.compatNone");
   if (mode === "workspace") {
-    const supported = checkedItems.filter(it => ["pdf", "img", "txt", "csv"].includes(it.detected.kind) && !it.detected.bad);
+    const supported = checkedItems.filter(it => !it.disabled && ["pdf", "img", "txt", "csv"].includes(it.detected.kind) && !it.detected.bad);
     if (!supported.length) return t("folderImport.compatWsNone");
     if (supported.length < checkedItems.length) {
       return t("folderImport.compatWsPartial", {
@@ -267,7 +270,7 @@ function getCompatibleSummaryForFolder(checkedItems, mode) {
 
 function getSortedCheckedFolderItems(state = activeFolderModalState) {
   if (!state) return [];
-  const checked = state.items.filter(it => it.checked && (state.includeSubfolders || !it.isNested));
+  const checked = state.items.filter(it => it.checked && !it.disabled && (state.viewMode === "explorer" || state.includeSubfolders || !it.isNested));
   return sortFolderItems(checked, state.sortBy);
 }
 
@@ -277,6 +280,303 @@ function revokeUnselectedModalUrls(items, keepSet = null) {
       try { URL.revokeObjectURL(it.detected.url); } catch { /* ignore */ }
     }
   }
+}
+
+function getFolderCategoryKey(kind) {
+  if (kind === "csv") return "xls";
+  return FOLDER_FORMAT_META[kind] ? kind : "other";
+}
+
+function detectFolderItemFromMetadata(file) {
+  const name = String(file?.name || "");
+  const ext = (name.split(".").pop() || "").toLowerCase();
+  const extMap = typeof EXT === "object" && EXT ? EXT : {
+    pdf: "pdf", jpg: "img", jpeg: "img", png: "img", webp: "img",
+    txt: "txt", log: "txt", md: "txt", csv: "csv", xlsx: "xls", xls: "xls", docx: "docx"
+  };
+  let kind = extMap[ext] || "other";
+  let badKey = "";
+  let badParams = null;
+  if (kind === "other") {
+    badKey = "queue.errUnsupportedConcat";
+    badParams = { ext: ext || "?" };
+  }
+  const size = Number(file?.size || 0);
+  const maxBytes = typeof MAX === "number" ? MAX : 300 * 1048576;
+  const isOversized = size > maxBytes;
+  const isEmpty = size === 0;
+  if (isOversized) {
+    kind = "other";
+    badKey = "queue.errSizeLimit";
+    badParams = null;
+  }
+  const bad = badKey ? t(badKey, badParams || {}) : "";
+  return {
+    ext,
+    kind,
+    img: kind === "img" ? (ext === "jpeg" ? "jpg" : ext) : null,
+    bad,
+    badKey,
+    badParams,
+    isOversized,
+    isEmpty,
+    url: null,
+    metaOnly: true
+  };
+}
+
+function canPreviewFolderItem(it) {
+  if (!it) return false;
+  if (it.isOversized || it.disabled) return false;
+  if (it.isEmpty || (it.size || 0) === 0) return true;
+  const ext = String(it.extLower || it.detected?.ext || it.name.split(".").pop() || "").toLowerCase();
+  return ext === "pdf"
+    || PREVIEW_IMAGE_EXTS.has(ext)
+    || PREVIEW_TEXT_EXTS.has(ext)
+    || PREVIEW_SHEET_EXTS.has(ext)
+    || ext === "docx";
+}
+
+function getPreviewDisabledTooltip(it) {
+  if (!it) return "";
+  if (it.isOversized || it.disabled) return t("folderImport.previewDisabledOversized");
+  const ext = String(it.extLower || it.detected?.ext || it.name.split(".").pop() || "?").toLowerCase();
+  return t("folderImport.previewDisabledUnsupported", { ext: ext || "?" });
+}
+
+async function ensureFolderItemDetected(item) {
+  if (!item || !item.file || !item.detected?.metaOnly) return item?.detected || null;
+  const det = await detect(item.file);
+  det.isOversized = item.isOversized;
+  det.isEmpty = item.isEmpty;
+  item.detected = det;
+  item.formatKey = FOLDER_FORMAT_META[det.kind] ? det.kind : "other";
+  item.categoryKey = getFolderCategoryKey(det.kind);
+  return det;
+}
+
+/* =========================================================
+   Folder Tree & Hierarchical Filter Inheritance Helpers
+   ========================================================= */
+function createEmptyFilterRule() {
+  return {
+    categories: new Set(),
+    extensions: new Set(),
+    sizePreset: "",
+    minMb: "",
+    maxMb: "",
+    hideEmpty: false,
+    hideUnsupported: false,
+    searchQuery: ""
+  };
+}
+
+function getOrCreateFolderRule(state, folderPath) {
+  const key = String(folderPath ?? "");
+  if (!state.folderFilters.has(key)) {
+    state.folderFilters.set(key, createEmptyFilterRule());
+  }
+  return state.folderFilters.get(key);
+}
+
+function getAncestorChainForFolder(state, folderPath) {
+  const norm = String(folderPath || "");
+  const root = String(state.explorerRootPath || "");
+  if (norm === root) return [root];
+  const parts = norm.split("/").filter(Boolean);
+  const chain = [];
+  if (root === "") chain.push("");
+  let acc = "";
+  for (const p of parts) {
+    acc = acc ? `${acc}/${p}` : p;
+    if (!root || acc === root || acc.startsWith(`${root}/`)) {
+      chain.push(acc);
+    }
+  }
+  return chain.length ? chain : [root];
+}
+
+function isTokenOverriddenAt(state, pathList, idx, tokenKey) {
+  for (let i = idx + 1; i < pathList.length; i++) {
+    const ov = state.inheritedOverrides.get(pathList[i]);
+    if (ov && (ov.has(tokenKey) || ov.has("all"))) return true;
+  }
+  return false;
+}
+
+function formatSizeRuleDisplay(minMb, maxMb, preset) {
+  if (preset === "lt1") return t("folderImport.sizeLt1");
+  if (preset === "1to10") return t("folderImport.size1To10");
+  if (preset === "10to50") return t("folderImport.size10To50");
+  const lo = minMb !== "" && minMb != null ? `${minMb} MB` : "";
+  const hi = maxMb !== "" && maxMb != null ? `${maxMb} MB` : "";
+  if (lo && hi) return `${lo}–${hi}`;
+  if (lo) return `≥ ${lo}`;
+  if (hi) return `≤ ${hi}`;
+  return "";
+}
+
+function resolveEffectiveFolderFilter(state, targetPath) {
+  const curPath = targetPath !== undefined ? String(targetPath) : String(state.currentExplorerPath || "");
+  const chain = getAncestorChainForFolder(state, curPath);
+  const effective = createEmptyFilterRule();
+  const inheritedClauses = [];
+
+  for (let i = 0; i < chain.length; i++) {
+    const ancPath = chain[i];
+    const isSelf = i === chain.length - 1;
+    const rule = state.folderFilters.get(ancPath);
+    if (!rule) continue;
+    const srcLabel = ancPath ? ancPath.split("/").pop() : t("folderImport.rootFolderLabel");
+
+    for (const cat of rule.categories) {
+      const tok = `cat:${cat}`;
+      if (isSelf || !isTokenOverriddenAt(state, chain, i, tok)) {
+        effective.categories.add(cat);
+        if (!isSelf) {
+          inheritedClauses.push({
+            key: tok,
+            sourcePath: ancPath,
+            sourceLabel: srcLabel,
+            label: t("folderImport.inheritedTypeChip", { label: t(FOLDER_FORMAT_META[cat]?.labelKey || "folderImport.fmtOther") })
+          });
+        }
+      }
+    }
+    for (const ex of rule.extensions) {
+      const tok = `ext:${ex}`;
+      if (isSelf || !isTokenOverriddenAt(state, chain, i, tok)) {
+        effective.extensions.add(ex);
+        if (!isSelf) {
+          inheritedClauses.push({
+            key: tok,
+            sourcePath: ancPath,
+            sourceLabel: srcLabel,
+            label: t("folderImport.inheritedExtChip", { ext: ex })
+          });
+        }
+      }
+    }
+    const hasSize = Boolean(rule.sizePreset || rule.minMb !== "" || rule.maxMb !== "");
+    if (hasSize && (isSelf || !isTokenOverriddenAt(state, chain, i, "size"))) {
+      effective.sizePreset = rule.sizePreset;
+      effective.minMb = rule.minMb;
+      effective.maxMb = rule.maxMb;
+      if (!isSelf) {
+        const spec = formatSizeRuleDisplay(rule.minMb, rule.maxMb, rule.sizePreset);
+        if (spec) {
+          inheritedClauses.push({
+            key: "size",
+            sourcePath: ancPath,
+            sourceLabel: srcLabel,
+            label: t("folderImport.inheritedSizeChip", { spec })
+          });
+        }
+      }
+    }
+    if (rule.hideEmpty && (isSelf || !isTokenOverriddenAt(state, chain, i, "hideEmpty"))) {
+      effective.hideEmpty = true;
+      if (!isSelf) {
+        inheritedClauses.push({ key: "hideEmpty", sourcePath: ancPath, sourceLabel: srcLabel, label: t("folderImport.inheritedHideEmpty") });
+      }
+    }
+    if (rule.hideUnsupported && (isSelf || !isTokenOverriddenAt(state, chain, i, "hideUnsupported"))) {
+      effective.hideUnsupported = true;
+      if (!isSelf) {
+        inheritedClauses.push({ key: "hideUnsupported", sourcePath: ancPath, sourceLabel: srcLabel, label: t("folderImport.inheritedHideUnsupported") });
+      }
+    }
+    if (String(rule.searchQuery || "").trim() && (isSelf || !isTokenOverriddenAt(state, chain, i, "search"))) {
+      effective.searchQuery = rule.searchQuery;
+      if (!isSelf) {
+        inheritedClauses.push({
+          key: "search",
+          sourcePath: ancPath,
+          sourceLabel: srcLabel,
+          label: t("folderImport.inheritedSearchChip", { q: rule.searchQuery.trim() })
+        });
+      }
+    }
+  }
+
+  return { effective, inheritedClauses, scopePath: curPath };
+}
+
+function itemMatchesEffectiveFilter(it, eff) {
+  if (!it) return false;
+  if (eff.hideEmpty && it.isEmpty) return false;
+  if (eff.hideUnsupported && (it.isOversized || it.detected?.kind === "other")) return false;
+
+  if (eff.categories.size > 0 || eff.extensions.size > 0) {
+    const matchCat = eff.categories.has(it.categoryKey);
+    const matchExt = eff.extensions.has(it.extLower);
+    if (!matchCat && !matchExt) return false;
+  }
+
+  let minB = null;
+  let maxB = null;
+  if (eff.sizePreset === "lt1") { maxB = 1048576; }
+  else if (eff.sizePreset === "1to10") { minB = 1048576; maxB = 10 * 1048576; }
+  else if (eff.sizePreset === "10to50") { minB = 10 * 1048576; maxB = 50 * 1048576; }
+  else {
+    const lo = parseFloat(eff.minMb);
+    const hi = parseFloat(eff.maxMb);
+    if (!Number.isNaN(lo) && lo >= 0) minB = lo * 1048576;
+    if (!Number.isNaN(hi) && hi >= 0) maxB = hi * 1048576;
+  }
+  if (minB !== null && (it.size || 0) < minB) return false;
+  if (maxB !== null && (it.size || 0) > maxB) return false;
+
+  const q = String(eff.searchQuery || "").trim().toLowerCase();
+  if (q && !it.name.toLowerCase().includes(q) && !it.relativePath.toLowerCase().includes(q)) {
+    return false;
+  }
+  return true;
+}
+
+function buildFolderTree(items, rootFolders) {
+  const explorerRootPath = (rootFolders.length === 1 && items.every(it => it.folderName === rootFolders[0]))
+    ? rootFolders[0]
+    : "";
+  const nodes = new Map();
+  const ensureNode = (dirPath) => {
+    const norm = String(dirPath || "");
+    if (nodes.has(norm)) return nodes.get(norm);
+    const parts = norm.split("/").filter(Boolean);
+    const parentPath = parts.length > 1
+      ? parts.slice(0, -1).join("/")
+      : (explorerRootPath === "" && parts.length === 1 ? "" : "");
+    const node = {
+      path: norm,
+      name: parts.length ? parts[parts.length - 1] : t("folderImport.rootFolderLabel"),
+      parentPath: norm === explorerRootPath ? null : parentPath,
+      childPaths: new Set(),
+      directItems: []
+    };
+    nodes.set(norm, node);
+    if (norm !== explorerRootPath && parts.length > 0) {
+      const anc = parts.length > 1 ? parts.slice(0, -1).join("/") : explorerRootPath;
+      if (anc !== norm) {
+        const parentNode = ensureNode(anc);
+        parentNode.childPaths.add(norm);
+      }
+    }
+    return node;
+  };
+
+  ensureNode(explorerRootPath);
+  for (const it of items) {
+    const sf = it.subfolderPath || explorerRootPath;
+    const node = ensureNode(sf);
+    node.directItems.push(it);
+  }
+  return { explorerRootPath, nodes };
+}
+
+function getExplorerSubtreeItems(state, dirPath) {
+  const p = String(dirPath || "");
+  if (!p) return state.items;
+  return state.items.filter(it => it.subfolderPath === p || it.subfolderPath.startsWith(`${p}/`));
 }
 
 async function openFolderImportModal(entries, options = {}) {
@@ -289,28 +589,27 @@ async function openFolderImportModal(entries, options = {}) {
     return;
   }
 
-  const useBusy = validEntries.length > 40;
-  if (useBusy) showBusy(t("workspace.busyScanningFolder"), t("workspace.busyInspectingFiles", { count: validEntries.length }), 0.15);
-
-  let detectedItems;
-  try {
-    detectedItems = [];
-    for (let i = 0; i < validEntries.length; i++) {
-      const entry = validEntries[i];
-      if (useBusy && i % 25 === 0) updateBusy(0.15 + 0.8 * (i / validEntries.length), entry.name);
-      const det = await detect(entry.file);
-      const formatKey = FOLDER_FORMAT_META[det.kind] ? det.kind : "other";
-      detectedItems.push({
-        uid: i + 1,
-        ...entry,
-        detected: det,
-        formatKey,
-        checked: true
-      });
-    }
-  } finally {
-    if (useBusy) hideBusy();
-  }
+  // Classify strictly from lightweight file metadata (name, size, lastModified, webkitRelativePath)
+  // so 100-500+ file folders open immediately without reading file bytes upfront.
+  const detectedItems = validEntries.map((entry, idx) => {
+    const det = detectFolderItemFromMetadata(entry.file);
+    const formatKey = FOLDER_FORMAT_META[det.kind] ? det.kind : "other";
+    const categoryKey = getFolderCategoryKey(det.kind);
+    const canPreview = canPreviewFolderItem({ ...det, extLower: det.ext, name: entry.name, disabled: det.isOversized });
+    return {
+      uid: idx + 1,
+      ...entry,
+      extLower: det.ext,
+      detected: det,
+      formatKey,
+      categoryKey,
+      isOversized: det.isOversized,
+      isEmpty: det.isEmpty,
+      disabled: det.isOversized,
+      canPreview,
+      checked: !det.isOversized && !det.isEmpty
+    };
+  });
 
   const rootFolders = (options.rootFolders && options.rootFolders.length)
     ? options.rootFolders
@@ -328,6 +627,7 @@ async function openFolderImportModal(entries, options = {}) {
   const totalSize = detectedItems.reduce((sum, it) => sum + (it.size || 0), 0);
   const mode = options.mode === "workspace" ? "workspace" : "staging";
   const insertAtPos = options.insertAt ?? null;
+  const tree = buildFolderTree(detectedItems, rootFolders);
 
   const state = {
     mode,
@@ -337,12 +637,19 @@ async function openFolderImportModal(entries, options = {}) {
     skippedSystem,
     totalSize,
     items: detectedItems,
+    viewMode: "grouped",              // "grouped" | "explorer"
     includeSubfolders: true,
-    searchQuery: "",
     sortBy: "natural",
     collapsedSubfolders: new Set(),
     lastDisplayedUids: [],
-    lastCheckedUid: null
+    lastCheckedUid: null,
+    extensionsExpanded: false,
+    basketOpen: false,
+    explorerRootPath: tree.explorerRootPath,
+    currentExplorerPath: tree.explorerRootPath,
+    treeNodes: tree.nodes,
+    folderFilters: new Map(),
+    inheritedOverrides: new Map()
   };
   activeFolderModalState = state;
 
@@ -355,22 +662,36 @@ async function openFolderImportModal(entries, options = {}) {
   state.formatFolderStats = formatFolderStats;
   state.resolveDisplayFolderName = resolveDisplayFolderName;
 
+  const initialFolderHtml = rootFolders.length === 1
+    ? renderSafePath(displayFolderName, "/")
+    : `<bdi>${esc(displayFolderName)}</bdi>`;
+
   const bodyHtml = `
     <div class="fi-header-bar">
       <div class="fi-folder-meta">
         <span class="fi-folder-ico">${iconSvg("folder-open", 18)}</span>
         <div>
-          <div class="fi-folder-name" id="fi-folder-name" title="${esc(displayFolderName)}">${esc(displayFolderName)}</div>
+          <div class="fi-folder-name" id="fi-folder-name" title="${esc(displayFolderName)}">${initialFolderHtml}</div>
           <div class="fi-folder-stats" id="fi-folder-stats">${esc(formatFolderStats())}</div>
         </div>
       </div>
-      <label class="fi-subfolder-toggle" title="${esc(t("folderImport.includeSubfoldersTitle"))}" data-i18n-title="folderImport.includeSubfoldersTitle">
-        <input type="checkbox" id="fi-include-sub" checked>
-        <span data-i18n="${hasAnyNested ? "folderImport.includeSubfolders" : "folderImport.includeSubfoldersNone"}">${esc(hasAnyNested ? t("folderImport.includeSubfolders") : t("folderImport.includeSubfoldersNone"))}</span>
-      </label>
+      <div class="fi-top-row-right">
+        <div class="segmented segmented-sm fi-view-switch" id="fi-view-switch" role="tablist">
+          <button type="button" class="seg-btn active" data-fi-view="grouped">${iconSvg("list", 13)} <span data-i18n="folderImport.viewGrouped">${esc(t("folderImport.viewGrouped"))}</span></button>
+          <button type="button" class="seg-btn" data-fi-view="explorer">${iconSvg("folder", 13)} <span data-i18n="folderImport.viewExplorer">${esc(t("folderImport.viewExplorer"))}</span></button>
+        </div>
+        <label class="fi-subfolder-toggle" id="fi-include-sub-wrap" title="${esc(t("folderImport.includeSubfoldersTitle"))}" data-i18n-title="folderImport.includeSubfoldersTitle">
+          <input type="checkbox" id="fi-include-sub" checked>
+          <span data-i18n="${hasAnyNested ? "folderImport.includeSubfolders" : "folderImport.includeSubfoldersNone"}">${esc(hasAnyNested ? t("folderImport.includeSubfolders") : t("folderImport.includeSubfoldersNone"))}</span>
+        </label>
+      </div>
     </div>
 
+    <div id="fi-inherited-bar" class="fi-inherited-bar hide"></div>
+    <div id="fi-exp-nav-bar" class="fi-exp-nav-bar hide"></div>
+
     <div class="fi-group-bar" id="fi-group-bar"></div>
+    <div id="fi-ext-row" class="fi-ext-row hide"></div>
 
     <div class="fi-controls-bar">
       <div class="fi-search-wrap">
@@ -385,11 +706,14 @@ async function openFolderImportModal(entries, options = {}) {
           <option value="name-desc" data-i18n="folderImport.sortNameDesc">${esc(t("folderImport.sortNameDesc"))}</option>
           <option value="path" data-i18n="folderImport.sortPath">${esc(t("folderImport.sortPath"))}</option>
           <option value="type" data-i18n="folderImport.sortType">${esc(t("folderImport.sortType"))}</option>
+          <option value="size-desc" data-i18n="folderImport.sortSizeDesc">${esc(t("folderImport.sortSizeDesc"))}</option>
           <option value="date" data-i18n="folderImport.sortDate">${esc(t("folderImport.sortDate"))}</option>
         </select>
       </label>
     </div>
 
+    <div class="fi-adv-filters" id="fi-adv-filters"></div>
+    <div class="fi-basket-drawer hide" id="fi-basket-drawer"></div>
     <div class="fi-list-wrap" id="fi-list-wrap"></div>
   `;
 
@@ -397,8 +721,12 @@ async function openFolderImportModal(entries, options = {}) {
     ? `
       <div class="fi-foot-wrap">
         <div class="fi-foot-meta">
-          <div class="fi-summary" id="fi-summary"></div>
+          <div class="row" style="gap:8px;flex-wrap:wrap">
+            <div class="fi-summary" id="fi-summary"></div>
+            <button type="button" class="fi-basket-pill hide" id="fi-basket-pill"></button>
+          </div>
           <div class="fi-compat" id="fi-compat-hint"></div>
+          <div class="fi-mem-warn hide" id="fi-mem-warn"></div>
         </div>
         <div class="row">
           <button type="button" class="btn-outline" id="fi-cancel-btn" data-i18n="folderImport.cancel">${esc(t("folderImport.cancel"))}</button>
@@ -409,12 +737,17 @@ async function openFolderImportModal(entries, options = {}) {
     : `
       <div class="fi-foot-wrap">
         <div class="fi-foot-meta">
-          <div class="fi-summary" id="fi-summary"></div>
+          <div class="row" style="gap:8px;flex-wrap:wrap">
+            <div class="fi-summary" id="fi-summary"></div>
+            <button type="button" class="fi-basket-pill hide" id="fi-basket-pill"></button>
+          </div>
           <div class="fi-compat" id="fi-compat-hint"></div>
+          <div class="fi-mem-warn hide" id="fi-mem-warn"></div>
         </div>
-        <div class="row">
+        <div class="row" style="flex-wrap:wrap">
           <button type="button" class="btn-outline" id="fi-cancel-btn" data-i18n="folderImport.cancel">${esc(t("folderImport.cancel"))}</button>
           <button type="button" class="btn-outline" id="fi-add-btn" data-i18n="folderImport.addSelectedToQueue">${esc(t("folderImport.addSelectedToQueue"))}</button>
+          <button type="button" class="btn-outline" id="fi-add-all-btn" title="${esc(t("folderImport.addAllTitle"))}" data-i18n="folderImport.addAllValid" data-i18n-title="folderImport.addAllTitle">${esc(t("folderImport.addAllValid"))}</button>
           <button type="button" class="btn-primary" id="fi-merge-btn" data-i18n="folderImport.mergeSelectedNow">${esc(t("folderImport.mergeSelectedNow"))}</button>
         </div>
       </div>
@@ -443,7 +776,7 @@ function refreshOpenFolderModalLanguage() {
   const fnEl = $("#fi-folder-name");
   if (fnEl && typeof st.resolveDisplayFolderName === "function") {
     const nm = st.resolveDisplayFolderName();
-    fnEl.textContent = nm;
+    fnEl.innerHTML = st.rootFolders.length === 1 ? renderSafePath(nm, "/") : `<bdi>${esc(nm)}</bdi>`;
     fnEl.title = nm;
   }
   const statsEl = $("#fi-folder-stats");
@@ -462,47 +795,362 @@ function refreshOpenFolderModalLanguage() {
   }
 }
 
-function renderFolderModalDynamic(state) {
-  const scoped = getScopedFolderItems(state);
-  const displayed = sortFolderItems(filterFolderItemsByQuery(scoped, state.searchQuery), state.sortBy);
+function getActiveScopePath(state) {
+  return state.viewMode === "explorer" ? state.currentExplorerPath : state.explorerRootPath;
+}
 
-  // 1. One-click Group Selection Bar
-  const groupBar = $("#fi-group-bar");
-  if (groupBar) {
-    const counts = new Map();
-    for (const it of scoped) {
-      counts.set(it.formatKey, (counts.get(it.formatKey) || 0) + 1);
+function renderInheritedFilterBar(state, resolved) {
+  const bar = $("#fi-inherited-bar");
+  if (!bar) return;
+  const { inheritedClauses, scopePath } = resolved;
+  if (!inheritedClauses.length) {
+    bar.classList.add("hide");
+    bar.innerHTML = "";
+    return;
+  }
+  bar.classList.remove("hide");
+  const primarySrc = inheritedClauses[0]?.sourcePath || inheritedClauses[0]?.sourceLabel || "";
+  const srcHtml = primarySrc ? renderSafePath(primarySrc, "/") : `<bdi>${esc(t("folderImport.rootFolderLabel"))}</bdi>`;
+  const chipsHtml = inheritedClauses.map(cl => `
+    <span class="fi-inherited-chip">
+      <span>${esc(cl.label)}</span>
+      <button type="button" data-inh-drop="${esc(cl.key)}" title="${esc(t("folderImport.removeInheritedAria"))}" aria-label="${esc(t("folderImport.removeInheritedAria"))}">×</button>
+    </span>`).join("");
+
+  bar.innerHTML = `
+    <span>${esc(t("folderImport.inheritedFrom", { folder: "" }))} ${srcHtml}</span>
+    ${chipsHtml}
+    <button type="button" class="btn-outline btn-xs" id="fi-inh-override">${esc(t("folderImport.overrideHere"))}</button>
+    <button type="button" class="btn-ghost btn-xs" id="fi-inh-clear-all">${esc(t("folderImport.clearAllFilters"))}</button>
+  `;
+
+  bar.onclick = e => {
+    const dropBtn = e.target.closest("[data-inh-drop]");
+    if (dropBtn) {
+      const tok = dropBtn.dataset.inhDrop;
+      if (!state.inheritedOverrides.has(scopePath)) state.inheritedOverrides.set(scopePath, new Set());
+      state.inheritedOverrides.get(scopePath).add(tok);
+      renderFolderModalDynamic(state);
+      return;
     }
+    if (e.target.closest("#fi-inh-override")) {
+      if (!state.inheritedOverrides.has(scopePath)) state.inheritedOverrides.set(scopePath, new Set());
+      const ov = state.inheritedOverrides.get(scopePath);
+      inheritedClauses.forEach(cl => ov.add(cl.key));
+      ov.add("all");
+      renderFolderModalDynamic(state);
+      return;
+    }
+    if (e.target.closest("#fi-inh-clear-all")) {
+      state.folderFilters.clear();
+      state.inheritedOverrides.clear();
+      renderFolderModalDynamic(state);
+    }
+  };
+}
 
-    const chipsHtml = FOLDER_FORMAT_ORDER
-      .filter(k => counts.has(k))
+function renderExplorerBreadcrumbsBar(state) {
+  const bar = $("#fi-exp-nav-bar");
+  if (!bar) return;
+  if (state.viewMode !== "explorer") {
+    bar.classList.add("hide");
+    bar.innerHTML = "";
+    return;
+  }
+  bar.classList.remove("hide");
+  const root = state.explorerRootPath;
+  const cur = state.currentExplorerPath;
+  const atRoot = cur === root;
+  const chain = getAncestorChainForFolder(state, cur);
+
+  const bcHtml = chain.map((p, idx) => {
+    const label = p === "" ? t("folderImport.rootFolderLabel") : p.split("/").pop();
+    const isLast = idx === chain.length - 1;
+    return `<bdi class="bidi-seg"><button type="button" class="fi-bc-btn ${isLast ? "current" : ""}" data-exp-cd="${esc(p)}" ${isLast ? 'aria-current="location"' : ""}>${esc(label)}</button></bdi>`;
+  }).join(`<span class="bidi-sep" aria-hidden="true">›</span>`);
+
+  bar.innerHTML = `
+    <button type="button" class="btn-outline btn-xs" id="fi-exp-up" ${atRoot ? "disabled" : ""} title="${esc(t("folderImport.upFolderTitle"))}">
+      ${iconSvg("arrow-up", 13)}
+      <span>${esc(t("folderImport.upFolder"))}</span>
+    </button>
+    <div class="bidi-path fi-exp-breadcrumbs" dir="ltr" id="fi-exp-breadcrumbs">${bcHtml}</div>
+  `;
+
+  bar.onclick = e => {
+    if (e.target.closest("#fi-exp-up") && !atRoot) {
+      const parentChain = chain.slice(0, -1);
+      state.currentExplorerPath = parentChain.length ? parentChain[parentChain.length - 1] : root;
+      renderFolderModalDynamic(state);
+      return;
+    }
+    const bcBtn = e.target.closest("[data-exp-cd]");
+    if (bcBtn && !bcBtn.classList.contains("current")) {
+      state.currentExplorerPath = bcBtn.dataset.expCd;
+      renderFolderModalDynamic(state);
+    }
+  };
+}
+
+function renderFolderModalFilterToolbar(state, basePool, resolved) {
+  const { effective: eff, scopePath } = resolved;
+  const groupBar = $("#fi-group-bar");
+  const extRow = $("#fi-ext-row");
+  const advRow = $("#fi-adv-filters");
+  const searchInp = $("#fi-search");
+
+  if (searchInp && document.activeElement !== searchInp) {
+    searchInp.value = eff.searchQuery || "";
+  }
+
+  const catCounts = new Map();
+  const extCounts = new Map();
+  for (const it of basePool) {
+    catCounts.set(it.categoryKey, (catCounts.get(it.categoryKey) || 0) + 1);
+    if (it.extLower) extCounts.set(it.extLower, (extCounts.get(it.extLower) || 0) + 1);
+  }
+  const hasTypeFilter = eff.categories.size > 0 || eff.extensions.size > 0;
+
+  if (groupBar) {
+    const chipsHtml = FOLDER_CATEGORY_ORDER
+      .filter(k => catCounts.has(k))
       .map(k => {
         const meta = FOLDER_FORMAT_META[k];
         const label = t(meta.labelKey);
-        const grpItems = scoped.filter(it => it.formatKey === k);
-        const nonGrpChecked = scoped.some(it => it.formatKey !== k && it.checked);
-        const onlyThisActive = grpItems.length > 0 && grpItems.every(it => it.checked) && !nonGrpChecked;
+        const isActive = eff.categories.has(k);
         return `
-          <button type="button" class="fi-fmt-chip ${meta.chipCls} ${onlyThisActive ? "active" : ""}" data-fmt-group="${k}" title="${esc(t("folderImport.chipTitle", { label }))}">
+          <button type="button" class="fi-fmt-chip ${meta.chipCls} ${isActive ? "active" : ""}" data-fmt-group="${k}" title="${esc(t("folderImport.chipTitle", { label }))}">
             <span>${esc(label)}</span>
-            <span class="fi-chip-cnt">(${counts.get(k)})</span>
+            <span class="fi-chip-cnt">(${catCounts.get(k)})</span>
           </button>`;
       }).join("");
 
+    const extSorted = [...extCounts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
     groupBar.innerHTML = `
       <div class="fi-quick-acts">
         <button type="button" class="btn-outline btn-xs" id="fi-select-all">${esc(t("folderImport.selectAll"))}</button>
         <button type="button" class="btn-outline btn-xs" id="fi-deselect-all">${esc(t("folderImport.deselectAll"))}</button>
       </div>
-      <div class="fi-fmt-chips" id="fi-group-chips">${chipsHtml}</div>
+      <div class="fi-fmt-chips" id="fi-group-chips">
+        <button type="button" class="fi-fmt-chip ${!hasTypeFilter ? "active" : ""}" data-fmt-reset="1">${esc(t("folderImport.allTypes"))}</button>
+        ${chipsHtml}
+        ${extSorted.length ? `<button type="button" class="fi-ext-chip ${state.extensionsExpanded || eff.extensions.size ? "active" : ""}" id="fi-ext-toggle">${esc(t("folderImport.extensionsBtn"))} ${eff.extensions.size ? `(${eff.extensions.size})` : ""} ▾</button>` : ""}
+      </div>
     `;
+
+    if (extRow) {
+      if (state.extensionsExpanded && extSorted.length) {
+        extRow.classList.remove("hide");
+        extRow.innerHTML = extSorted.map(([ext, cnt]) => `
+          <button type="button" class="fi-ext-chip ${eff.extensions.has(ext) ? "active" : ""}" data-ext-pick="${esc(ext)}">.${esc(ext)} (${cnt})</button>
+        `).join("");
+      } else {
+        extRow.classList.add("hide");
+        extRow.innerHTML = "";
+      }
+    }
   }
 
-  // 2. Subfolder Groups or Flat File List (preserve scrollTop across live checkbox updates)
+  if (advRow) {
+    const presetDefs = [
+      { id: "", label: t("folderImport.sizeAny") },
+      { id: "lt1", label: t("folderImport.sizeLt1") },
+      { id: "1to10", label: t("folderImport.size1To10") },
+      { id: "10to50", label: t("folderImport.size10To50") }
+    ];
+    advRow.innerHTML = `
+      <div class="fi-size-chips">
+        <span class="sub" style="font-weight:700">${esc(t("folderImport.sizeFilterLabel"))}</span>
+        ${presetDefs.map(pr => `
+          <button type="button" class="fi-ext-chip ${eff.sizePreset === pr.id && eff.minMb === "" && eff.maxMb === "" ? "active" : ""}" data-size-preset="${pr.id}">${esc(pr.label)}</button>
+        `).join("")}
+        <input type="number" class="fi-mini-num" id="fi-min-mb" min="0" step="0.5" placeholder="${esc(t("folderImport.minMb"))}" value="${esc(eff.minMb ?? "")}">
+        <span>–</span>
+        <input type="number" class="fi-mini-num" id="fi-max-mb" min="0" step="0.5" placeholder="${esc(t("folderImport.maxMb"))}" value="${esc(eff.maxMb ?? "")}">
+      </div>
+      <label class="fi-bool-toggle">
+        <input type="checkbox" id="fi-hide-empty" ${eff.hideEmpty ? "checked" : ""}>
+        <span>${esc(t("folderImport.hideEmpty"))}</span>
+      </label>
+      <label class="fi-bool-toggle">
+        <input type="checkbox" id="fi-hide-unsup" ${eff.hideUnsupported ? "checked" : ""}>
+        <span>${esc(t("folderImport.hideUnsupported"))}</span>
+      </label>
+    `;
+
+    advRow.onclick = e => {
+      const sp = e.target.closest("[data-size-preset]");
+      if (sp) {
+        const rule = getOrCreateFolderRule(state, scopePath);
+        rule.sizePreset = sp.dataset.sizePreset;
+        rule.minMb = "";
+        rule.maxMb = "";
+        state.inheritedOverrides.get(scopePath)?.delete("size");
+        renderFolderModalDynamic(state);
+      }
+    };
+    const minEl = $("#fi-min-mb");
+    const maxEl = $("#fi-max-mb");
+    const applyMinMax = () => {
+      const rule = getOrCreateFolderRule(state, scopePath);
+      rule.sizePreset = (minEl?.value || maxEl?.value) ? "custom" : "";
+      rule.minMb = minEl ? minEl.value : "";
+      rule.maxMb = maxEl ? maxEl.value : "";
+      state.inheritedOverrides.get(scopePath)?.delete("size");
+      renderFolderModalDynamic(state);
+    };
+    if (minEl) minEl.onchange = applyMinMax;
+    if (maxEl) maxEl.onchange = applyMinMax;
+    $("#fi-hide-empty").onchange = e => {
+      const rule = getOrCreateFolderRule(state, scopePath);
+      rule.hideEmpty = e.target.checked;
+      if (!e.target.checked) {
+        if (!state.inheritedOverrides.has(scopePath)) state.inheritedOverrides.set(scopePath, new Set());
+        state.inheritedOverrides.get(scopePath).add("hideEmpty");
+      } else {
+        state.inheritedOverrides.get(scopePath)?.delete("hideEmpty");
+      }
+      renderFolderModalDynamic(state);
+    };
+    $("#fi-hide-unsup").onchange = e => {
+      const rule = getOrCreateFolderRule(state, scopePath);
+      rule.hideUnsupported = e.target.checked;
+      if (!e.target.checked) {
+        if (!state.inheritedOverrides.has(scopePath)) state.inheritedOverrides.set(scopePath, new Set());
+        state.inheritedOverrides.get(scopePath).add("hideUnsupported");
+      } else {
+        state.inheritedOverrides.get(scopePath)?.delete("hideUnsupported");
+      }
+      renderFolderModalDynamic(state);
+    };
+  }
+}
+
+function renderBasketDrawerIfOpen(state) {
+  const drawer = $("#fi-basket-drawer");
+  if (!drawer) return;
+  const allSelected = state.items.filter(it => it.checked && !it.disabled);
+  if (!state.basketOpen || !allSelected.length) {
+    if (!allSelected.length) state.basketOpen = false;
+    drawer.classList.add("hide");
+    drawer.innerHTML = "";
+    return;
+  }
+  drawer.classList.remove("hide");
+  const totalBytes = allSelected.reduce((s, it) => s + (it.size || 0), 0);
+  drawer.innerHTML = `
+    <div class="fi-basket-head">
+      <span>${esc(t("folderImport.selectedBasketTitle"))} (${allSelected.length} · ${esc(fmtSize(totalBytes))})</span>
+      <button type="button" class="btn-outline btn-xs" id="fi-basket-clear">${esc(t("folderImport.clearBasket"))}</button>
+    </div>
+    <div class="fi-basket-list">
+      ${allSelected.map(it => `
+        <div class="fi-basket-item">
+          <div style="min-width:0;flex:1">${renderSafePath(it.relativePath, "/")}</div>
+          <span class="sub" style="flex:none">${esc(fmtSize(it.size))}</span>
+          <button type="button" class="btn-icon btn-xs" data-basket-remove="${it.uid}" aria-label="${esc(t("folderImport.removeBasketItemAria"))}">${iconSvg("x", 12)}</button>
+        </div>`).join("")}
+    </div>
+  `;
+  drawer.onclick = e => {
+    if (e.target.closest("#fi-basket-clear")) {
+      for (const it of state.items) it.checked = false;
+      state.basketOpen = false;
+      renderFolderModalDynamic(state);
+      return;
+    }
+    const rm = e.target.closest("[data-basket-remove]");
+    if (rm) {
+      const target = state.items.find(it => it.uid === Number(rm.dataset.basketRemove));
+      if (target) target.checked = false;
+      renderFolderModalDynamic(state);
+    }
+  };
+}
+
+function renderExplorerFolderContents(state, resolved) {
+  const { effective } = resolved;
+  const curNode = state.treeNodes.get(state.currentExplorerPath);
+  if (!curNode) {
+    return `<div class="fi-empty">${esc(t("folderImport.explorerEmptyFolder"))}</div>`;
+  }
+
+  const subPaths = [...curNode.childPaths].sort((a, b) => compareNaturalStrings(a, b));
+  const subRowsHtml = subPaths.map(sp => {
+    const subItemsAll = getExplorerSubtreeItems(state, sp);
+    const subEffective = resolveEffectiveFolderFilter(state, sp).effective;
+    const subMatching = subItemsAll.filter(it => itemMatchesEffectiveFilter(it, subEffective));
+    const eligibleMatching = subMatching.filter(it => !it.disabled);
+    const selectedInSub = subItemsAll.filter(it => it.checked && !it.disabled);
+    const allChecked = eligibleMatching.length > 0 && eligibleMatching.every(it => it.checked);
+    const someChecked = eligibleMatching.some(it => it.checked);
+    const subSize = subMatching.reduce((s, it) => s + (it.size || 0), 0);
+    const subName = sp.split("/").pop() || sp;
+    return `
+      <div class="fi-exp-folder-row" data-exp-folder="${esc(sp)}">
+        <div class="fi-check-zone" title="${esc(t("folderImport.toggleSelectionTitle"))}">
+          <input type="checkbox" class="fi-sub-check" data-exp-sub-check="${esc(sp)}" ${allChecked ? "checked" : ""} ${eligibleMatching.length ? "" : "disabled"} data-indeterminate="${someChecked && !allChecked ? "1" : "0"}">
+        </div>
+        <button type="button" class="fi-exp-folder-open" data-exp-open="${esc(sp)}">
+          <span class="ico-slot" style="color:var(--blue)">${iconSvg("folder", 18)}</span>
+          <span class="fi-exp-folder-meta">
+            <span class="fi-exp-folder-title"><bdi>${esc(subName)}</bdi></span>
+            <span class="fi-exp-folder-sub">${esc(tp("folderImport.folderFileCount", subMatching.length))} · ${esc(fmtSize(subSize))}</span>
+          </span>
+          ${selectedInSub.length ? `<span class="fi-sel-count-badge">${esc(t("folderImport.folderSelectedBadge", { count: selectedInSub.length }))}</span>` : ""}
+          <span class="ico-slot muted rtl-flip-ico">${iconSvg("chevron-right", 15)}</span>
+        </button>
+      </div>`;
+  }).join("");
+
+  const directMatching = sortFolderItems(
+    curNode.directItems.filter(it => itemMatchesEffectiveFilter(it, effective)),
+    state.sortBy
+  );
+  state.lastDisplayedUids = directMatching.map(it => it.uid);
+  const directFilesHtml = directMatching.map(it => renderFolderFileRow(it, true)).join("");
+
+  if (!subPaths.length && !directMatching.length) {
+    return `<div class="fi-empty">${esc(t("folderImport.explorerEmptyFolder"))}</div>`;
+  }
+
+  return `
+    ${subRowsHtml ? `<div class="fi-flat-rows" style="margin-bottom:${directFilesHtml ? "6px" : "0"}">${subRowsHtml}</div>` : ""}
+    ${directFilesHtml ? `<div class="fi-flat-rows">${directFilesHtml}</div>` : ""}
+  `;
+}
+
+function renderFolderModalDynamic(state) {
+  const scopePath = getActiveScopePath(state);
+  const resolved = resolveEffectiveFolderFilter(state, scopePath);
+  const scopedPool = state.viewMode === "explorer"
+    ? getExplorerSubtreeItems(state, state.currentExplorerPath)
+    : getScopedFolderItems(state);
+  const displayed = sortFolderItems(
+    scopedPool.filter(it => itemMatchesEffectiveFilter(it, resolved.effective)),
+    state.sortBy
+  );
+
+  $$("#fi-view-switch [data-fi-view]").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.fiView === state.viewMode);
+  });
+  const incWrap = $("#fi-include-sub-wrap");
+  if (incWrap) incWrap.classList.toggle("hide", state.viewMode === "explorer");
+
+  renderInheritedFilterBar(state, resolved);
+  renderExplorerBreadcrumbsBar(state);
+  renderFolderModalFilterToolbar(state, scopedPool, resolved);
+
+  // List Rendering (Grouped List vs File Explorer)
   const listWrap = $("#fi-list-wrap");
   if (listWrap) {
     const prevScrollTop = listWrap.scrollTop || 0;
-    if (!displayed.length) {
+    if (state.viewMode === "explorer") {
+      listWrap.innerHTML = renderExplorerFolderContents(state, resolved);
+      listWrap.querySelectorAll('.fi-sub-check[data-indeterminate="1"]').forEach(cb => {
+        cb.indeterminate = true;
+      });
+    } else if (!displayed.length) {
       state.lastDisplayedUids = [];
       listWrap.innerHTML = `<div class="fi-empty">${esc(t("folderImport.emptyMatch"))}</div>`;
     } else {
@@ -521,15 +1169,19 @@ function renderFolderModalDynamic(state) {
 
         listWrap.innerHTML = sortedGroupKeys.map(subKey => {
           const groupItems = groups.get(subKey);
+          const eligibleItems = groupItems.filter(it => !it.disabled);
           const collapsed = state.collapsedSubfolders.has(subKey);
-          const allSubChecked = groupItems.every(it => it.checked);
-          const someSubChecked = groupItems.some(it => it.checked);
+          const allSubChecked = eligibleItems.length > 0 && eligibleItems.every(it => it.checked);
+          const someSubChecked = eligibleItems.some(it => it.checked);
           const displaySub = subKey === FOLDER_LOOSE_KEY ? t("folderImport.looseFiles") : subKey;
           const actLabel = collapsed ? t("folderImport.expand") : t("folderImport.collapse");
           if (!collapsed) {
             for (const item of groupItems) visualUids.push(item.uid);
           }
-          const rowsHtml = collapsed ? "" : groupItems.map(it => renderFolderFileRow(it)).join("");
+          const rowsHtml = collapsed ? "" : groupItems.map(it => renderFolderFileRow(it, false)).join("");
+          const subLabelHtml = subKey === FOLDER_LOOSE_KEY
+            ? `<span class="fi-sub-name">${esc(displaySub)}</span>`
+            : `<span class="fi-sub-name" title="${esc(displaySub)}">${renderSafePath(displaySub, "/")}</span>`;
           return `
             <div class="fi-subfolder-block" data-sub-group="${esc(subKey)}">
               <div class="fi-subfolder-head">
@@ -537,11 +1189,11 @@ function renderFolderModalDynamic(state) {
                   ${iconSvg(collapsed ? "chevron-right" : "chevron-down", 14)}
                 </button>
                 <label class="fi-sub-label">
-                  <input type="checkbox" class="fi-sub-check" data-sub-check="${esc(subKey)}" ${allSubChecked ? "checked" : ""} data-indeterminate="${someSubChecked && !allSubChecked ? "1" : "0"}">
+                  <input type="checkbox" class="fi-sub-check" data-sub-check="${esc(subKey)}" ${allSubChecked ? "checked" : ""} ${eligibleItems.length ? "" : "disabled"} data-indeterminate="${someSubChecked && !allSubChecked ? "1" : "0"}">
                   <span class="ico-slot" style="color:var(--blue)">${iconSvg("folder", 14)}</span>
-                  <span class="fi-sub-name" title="${esc(displaySub)}">${esc(displaySub)}</span>
+                  ${subLabelHtml}
                 </label>
-                <span class="fi-sub-count">${groupItems.filter(it => it.checked).length}/${groupItems.length}</span>
+                <span class="fi-sub-count">${groupItems.filter(it => it.checked && !it.disabled).length}/${groupItems.length}</span>
               </div>
               ${collapsed ? "" : `<div class="fi-subfolder-rows">${rowsHtml}</div>`}
             </div>`;
@@ -553,37 +1205,61 @@ function renderFolderModalDynamic(state) {
         });
       } else {
         state.lastDisplayedUids = displayed.map(it => it.uid);
-        listWrap.innerHTML = `<div class="fi-flat-rows">${displayed.map(it => renderFolderFileRow(it)).join("")}</div>`;
+        listWrap.innerHTML = `<div class="fi-flat-rows">${displayed.map(it => renderFolderFileRow(it, false)).join("")}</div>`;
       }
     }
     listWrap.scrollTop = prevScrollTop;
   }
 
-  // 3. Footer summary & action button states
-  const checkedScoped = scoped.filter(it => it.checked);
-  const selectedBytes = checkedScoped.reduce((sum, it) => sum + (it.size || 0), 0);
+  renderBasketDrawerIfOpen(state);
+
+  // Footer Summary & Guardrail State (uses persistent selection across folders)
+  const allChecked = getSortedCheckedFolderItems(state);
+  const selectedBytes = allChecked.reduce((sum, it) => sum + (it.size || 0), 0);
   const summaryEl = $("#fi-summary");
   const compatEl = $("#fi-compat-hint");
+  const basketPill = $("#fi-basket-pill");
+  const memWarnEl = $("#fi-mem-warn");
+
   if (summaryEl) {
-    summaryEl.textContent = tp("folderImport.summary", scoped.length, {
-      checked: checkedScoped.length,
-      total: scoped.length,
+    summaryEl.textContent = tp("folderImport.summary", state.items.length, {
+      checked: allChecked.length,
+      total: state.items.length,
       size: fmtSize(selectedBytes)
     });
   }
+  if (basketPill) {
+    if (allChecked.length > 0) {
+      basketPill.classList.remove("hide");
+      basketPill.textContent = t("folderImport.selectedBasketBtn", {
+        count: allChecked.length,
+        size: fmtSize(selectedBytes)
+      });
+    } else {
+      basketPill.classList.add("hide");
+    }
+  }
   if (compatEl) {
-    compatEl.textContent = getCompatibleSummaryForFolder(checkedScoped, state.mode);
+    compatEl.textContent = getCompatibleSummaryForFolder(allChecked, state.mode);
+  }
+  if (memWarnEl) {
+    const tooHeavyTotal = selectedBytes > FOLDER_MEM_WARN_BYTES;
+    memWarnEl.classList.toggle("hide", !tooHeavyTotal);
+    memWarnEl.textContent = tooHeavyTotal ? t("folderImport.largeSelectionWarn", { size: fmtSize(selectedBytes) }) : "";
   }
 
+  const addAllCandidates = displayed.filter(it => !it.disabled && (!it.isEmpty || it.checked));
   const addBtn = $("#fi-add-btn");
+  const addAllBtn = $("#fi-add-all-btn");
   const mergeBtn = $("#fi-merge-btn");
-  if (addBtn) addBtn.disabled = checkedScoped.length === 0;
+  if (addBtn) addBtn.disabled = allChecked.length === 0;
+  if (addAllBtn) addAllBtn.disabled = addAllCandidates.length === 0;
   if (mergeBtn) {
     if (state.mode === "workspace") {
-      const supportedCount = checkedScoped.filter(it => ["pdf", "img", "txt", "csv"].includes(it.detected.kind) && !it.detected.bad).length;
+      const supportedCount = allChecked.filter(it => ["pdf", "img", "txt", "csv"].includes(it.detected.kind) && !it.detected.bad).length;
       mergeBtn.disabled = supportedCount === 0;
     } else {
-      mergeBtn.disabled = checkedScoped.length === 0;
+      mergeBtn.disabled = allChecked.length === 0;
     }
   }
 }
@@ -600,32 +1276,57 @@ function getFolderItemBadgeInfo(it) {
   return { extRaw, extLabel, kindCls };
 }
 
-function renderFolderFileRow(it) {
+function renderFolderFileRow(it, inExplorer = false) {
   const { extLabel, kindCls } = getFolderItemBadgeInfo(it);
   const modStr = it.lastModified ? new Date(it.lastModified).toLocaleDateString() : "";
   const activePvCls = activeFolderPreviewState && activeFolderPreviewState.uid === it.uid ? " previewing" : "";
+  const rowCls = [
+    "fi-file-row",
+    it.disabled ? "disabled oversized" : (it.checked ? "" : "unchecked"),
+    activePvCls.trim()
+  ].filter(Boolean).join(" ");
+
   const badMsg = it.detected?.badKey
     ? t(it.detected.badKey, it.detected.badParams || {})
     : it.detected?.bad;
+  const emptyAdvice = it.isEmpty ? t("folderImport.emptyFileAdvice") : "";
+  const emptyBadgeHtml = it.isEmpty ? `<span class="fi-empty-badge" title="${esc(emptyAdvice)}">${esc(t("folderImport.emptyBadge"))}</span>` : "";
+  const warnBlock = badMsg ? `<span class="fi-file-warn" title="${esc(badMsg)}">${esc(badMsg)}</span>` : "";
+  const adviceBlock = emptyAdvice ? `<span class="fi-file-advice" title="${esc(emptyAdvice)}">${esc(emptyAdvice)}</span>` : "";
+
+  const previewAllowed = canPreviewFolderItem(it);
+  const pvTitle = previewAllowed
+    ? t("folderImport.clickToPreviewTitle", { name: it.name })
+    : getPreviewDisabledTooltip(it);
+  const pvHintIcon = previewAllowed ? iconSvg("eye", 15) : iconSvg("eye-off", 15);
+  const pathMetaHtml = inExplorer
+    ? `<span>${fmtSize(it.size)}${modStr ? ` · ${modStr}` : ""}</span>`
+    : `${renderSafePath(it.relativePath, "/")} <span>· ${fmtSize(it.size)}${modStr ? ` · ${modStr}` : ""}</span>`;
+
   return `
-    <div class="fi-file-row ${it.checked ? "" : "unchecked"}${activePvCls}" data-fi-uid="${it.uid}">
-      <div class="fi-check-zone" data-fi-check-zone="${it.uid}" title="${esc(t("folderImport.toggleSelectionTitle"))}">
-        <input type="checkbox" class="fi-item-check" data-fi-check="${it.uid}" ${it.checked ? "checked" : ""} aria-label="${esc(t("folderImport.selectFileAria", { name: it.name }))}">
+    <div class="${rowCls}" data-fi-uid="${it.uid}">
+      <div class="fi-check-zone" data-fi-check-zone="${it.uid}" title="${esc(it.disabled ? t("folderImport.oversizedDisabled") : t("folderImport.toggleSelectionTitle"))}">
+        <input type="checkbox" class="fi-item-check" data-fi-check="${it.uid}" ${it.checked && !it.disabled ? "checked" : ""} ${it.disabled ? "disabled" : ""} aria-label="${esc(t("folderImport.selectFileAria", { name: it.name }))}">
       </div>
-      <div class="fi-preview-zone" data-fi-preview="${it.uid}" role="button" tabindex="0" title="${esc(t("folderImport.clickToPreviewTitle", { name: it.name }))}">
+      <div class="fi-preview-zone ${previewAllowed ? "" : "preview-disabled"}" ${previewAllowed ? `data-fi-preview="${it.uid}" role="button" tabindex="0"` : `aria-disabled="true"`} title="${esc(pvTitle)}">
         <span class="fi-ext-pill ${kindCls}">${esc(extLabel)}</span>
         <span class="fi-file-main">
-          <span class="fi-file-name" title="${esc(it.relativePath)}">${esc(it.name)}</span>
-          <span class="fi-file-sub">${esc(it.relativePath)} · ${fmtSize(it.size)}${modStr ? ` · ${modStr}` : ""}${badMsg ? ` · <span class="warn">${esc(badMsg)}</span>` : ""}</span>
+          <span class="fi-file-name-row">
+            <span class="fi-file-name" title="${esc(it.relativePath)}"><bdi>${esc(it.name)}</bdi></span>
+            ${emptyBadgeHtml}
+          </span>
+          <span class="fi-file-sub">${pathMetaHtml}</span>
+          ${warnBlock}
+          ${adviceBlock}
         </span>
-        <span class="fi-preview-hint" title="${esc(t("folderImport.clickToPreviewHint"))}" aria-hidden="true">${iconSvg("eye", 15)}</span>
+        <span class="fi-preview-hint ${previewAllowed ? "" : "disabled"}" title="${esc(pvTitle)}" aria-hidden="true">${pvHintIcon}</span>
       </div>
     </div>`;
 }
 
 function applyFolderRowCheckboxToggle(state, uidVal, nextChecked, isShift = false) {
   const item = state.items.find(it => it.uid === uidVal);
-  if (!item) return;
+  if (!item || item.disabled) return;
 
   if (isShift && state.lastCheckedUid != null && Array.isArray(state.lastDisplayedUids) && state.lastDisplayedUids.length) {
     const startIdx = state.lastDisplayedUids.indexOf(state.lastCheckedUid);
@@ -635,7 +1336,7 @@ function applyFolderRowCheckboxToggle(state, uidVal, nextChecked, isShift = fals
       const hi = Math.max(startIdx, endIdx);
       const sliceSet = new Set(state.lastDisplayedUids.slice(lo, hi + 1));
       for (const candidate of state.items) {
-        if (sliceSet.has(candidate.uid)) candidate.checked = nextChecked;
+        if (sliceSet.has(candidate.uid) && !candidate.disabled) candidate.checked = nextChecked;
       }
       state.lastCheckedUid = uidVal;
       renderFolderModalDynamic(state);
@@ -651,6 +1352,24 @@ function applyFolderRowCheckboxToggle(state, uidVal, nextChecked, isShift = fals
 }
 
 function bindFolderModalEvents(state) {
+  const viewSwitch = $("#fi-view-switch");
+  if (viewSwitch) {
+    viewSwitch.onclick = e => {
+      const btn = e.target.closest("[data-fi-view]");
+      if (!btn || btn.dataset.fiView === state.viewMode) return;
+      state.viewMode = btn.dataset.fiView;
+      renderFolderModalDynamic(state);
+    };
+  }
+
+  const basketPill = $("#fi-basket-pill");
+  if (basketPill) {
+    basketPill.onclick = () => {
+      state.basketOpen = !state.basketOpen;
+      renderFolderModalDynamic(state);
+    };
+  }
+
   const includeSubCb = $("#fi-include-sub");
   if (includeSubCb) {
     includeSubCb.onchange = () => {
@@ -667,7 +1386,15 @@ function bindFolderModalEvents(state) {
   const searchInp = $("#fi-search");
   if (searchInp) {
     searchInp.oninput = () => {
-      state.searchQuery = searchInp.value;
+      const scopePath = getActiveScopePath(state);
+      const rule = getOrCreateFolderRule(state, scopePath);
+      rule.searchQuery = searchInp.value;
+      if (!searchInp.value.trim()) {
+        if (!state.inheritedOverrides.has(scopePath)) state.inheritedOverrides.set(scopePath, new Set());
+        state.inheritedOverrides.get(scopePath).add("search");
+      } else {
+        state.inheritedOverrides.get(scopePath)?.delete("search");
+      }
       renderFolderModalDynamic(state);
     };
   }
@@ -675,10 +1402,14 @@ function bindFolderModalEvents(state) {
   const selectMatchingBtn = $("#fi-select-matching");
   if (selectMatchingBtn) {
     selectMatchingBtn.onclick = () => {
-      const scoped = getScopedFolderItems(state);
-      const matches = new Set(filterFolderItemsByQuery(scoped, state.searchQuery).map(it => it.uid));
-      for (const it of scoped) {
-        it.checked = matches.has(it.uid);
+      const scopePath = getActiveScopePath(state);
+      const resolved = resolveEffectiveFolderFilter(state, scopePath);
+      const scopedPool = state.viewMode === "explorer"
+        ? getExplorerSubtreeItems(state, state.currentExplorerPath)
+        : getScopedFolderItems(state);
+      const matches = new Set(scopedPool.filter(it => itemMatchesEffectiveFilter(it, resolved.effective) && !it.disabled).map(it => it.uid));
+      for (const it of scopedPool) {
+        if (!it.disabled) it.checked = matches.has(it.uid) && !it.isEmpty;
       }
       renderFolderModalDynamic(state);
     };
@@ -695,28 +1426,78 @@ function bindFolderModalEvents(state) {
   const groupBar = $("#fi-group-bar");
   if (groupBar) {
     groupBar.onclick = e => {
+      const scopePath = getActiveScopePath(state);
+      const scopedPool = state.viewMode === "explorer"
+        ? getExplorerSubtreeItems(state, state.currentExplorerPath)
+        : getScopedFolderItems(state);
+
       if (e.target.closest("#fi-select-all")) {
-        for (const it of getScopedFolderItems(state)) it.checked = true;
+        const eff = resolveEffectiveFolderFilter(state, scopePath).effective;
+        for (const it of scopedPool) {
+          if (!it.disabled && !it.isEmpty && itemMatchesEffectiveFilter(it, eff)) it.checked = true;
+        }
         renderFolderModalDynamic(state);
         return;
       }
       if (e.target.closest("#fi-deselect-all")) {
-        for (const it of getScopedFolderItems(state)) it.checked = false;
+        for (const it of scopedPool) it.checked = false;
+        renderFolderModalDynamic(state);
+        return;
+      }
+      if (e.target.closest("#fi-ext-toggle")) {
+        state.extensionsExpanded = !state.extensionsExpanded;
+        renderFolderModalDynamic(state);
+        return;
+      }
+      if (e.target.closest("[data-fmt-reset]")) {
+        const rule = getOrCreateFolderRule(state, scopePath);
+        rule.categories.clear();
+        rule.extensions.clear();
+        const resolved = resolveEffectiveFolderFilter(state, scopePath);
+        if (!state.inheritedOverrides.has(scopePath)) state.inheritedOverrides.set(scopePath, new Set());
+        const ov = state.inheritedOverrides.get(scopePath);
+        for (const cl of resolved.inheritedClauses) {
+          if (cl.key.startsWith("cat:") || cl.key.startsWith("ext:")) ov.add(cl.key);
+        }
         renderFolderModalDynamic(state);
         return;
       }
       const chip = e.target.closest("[data-fmt-group]");
       if (chip) {
         const key = chip.dataset.fmtGroup;
-        const scoped = getScopedFolderItems(state);
-        const target = scoped.filter(it => it.formatKey === key);
-        const nonTargetChecked = scoped.some(it => it.formatKey !== key && it.checked);
-        const onlyThisSelected = target.length > 0 && target.every(it => it.checked) && !nonTargetChecked;
-        for (const it of scoped) {
-          it.checked = onlyThisSelected ? false : it.formatKey === key;
+        const rule = getOrCreateFolderRule(state, scopePath);
+        const eff = resolveEffectiveFolderFilter(state, scopePath).effective;
+        if (eff.categories.has(key)) {
+          rule.categories.delete(key);
+          if (!state.inheritedOverrides.has(scopePath)) state.inheritedOverrides.set(scopePath, new Set());
+          state.inheritedOverrides.get(scopePath).add(`cat:${key}`);
+        } else {
+          rule.categories.add(key);
+          state.inheritedOverrides.get(scopePath)?.delete(`cat:${key}`);
         }
         renderFolderModalDynamic(state);
       }
+    };
+  }
+
+  const extRow = $("#fi-ext-row");
+  if (extRow) {
+    extRow.onclick = e => {
+      const extBtn = e.target.closest("[data-ext-pick]");
+      if (!extBtn) return;
+      const scopePath = getActiveScopePath(state);
+      const ex = extBtn.dataset.extPick;
+      const rule = getOrCreateFolderRule(state, scopePath);
+      const eff = resolveEffectiveFolderFilter(state, scopePath).effective;
+      if (eff.extensions.has(ex)) {
+        rule.extensions.delete(ex);
+        if (!state.inheritedOverrides.has(scopePath)) state.inheritedOverrides.set(scopePath, new Set());
+        state.inheritedOverrides.get(scopePath).add(`ext:${ex}`);
+      } else {
+        rule.extensions.add(ex);
+        state.inheritedOverrides.get(scopePath)?.delete(`ext:${ex}`);
+      }
+      renderFolderModalDynamic(state);
     };
   }
 
@@ -727,11 +1508,15 @@ function bindFolderModalEvents(state) {
       const toggleBtn = e.target.closest("[data-toggle-sub]");
       if (toggleBtn) {
         const subKey = toggleBtn.dataset.toggleSub;
-        if (state.collapsedSubfolders.has(subKey)) {
-          state.collapsedSubfolders.delete(subKey);
-        } else {
-          state.collapsedSubfolders.add(subKey);
-        }
+        if (state.collapsedSubfolders.has(subKey)) state.collapsedSubfolders.delete(subKey);
+        else state.collapsedSubfolders.add(subKey);
+        renderFolderModalDynamic(state);
+        return;
+      }
+
+      const openSubBtn = e.target.closest("[data-exp-open]");
+      if (openSubBtn) {
+        state.currentExplorerPath = openSubBtn.dataset.expOpen;
         renderFolderModalDynamic(state);
         return;
       }
@@ -744,12 +1529,12 @@ function bindFolderModalEvents(state) {
       }
 
       const checkZone = e.target.closest("[data-fi-check-zone]");
-      if (checkZone) {
+      if (checkZone && checkZone.dataset.fiCheckZone) {
         e.preventDefault();
         e.stopPropagation();
         const uidVal = Number(checkZone.dataset.fiCheckZone);
         const item = state.items.find(it => it.uid === uidVal);
-        if (item) {
+        if (item && !item.disabled) {
           applyFolderRowCheckboxToggle(state, uidVal, !item.checked, Boolean(e.shiftKey));
         }
         return;
@@ -773,14 +1558,30 @@ function bindFolderModalEvents(state) {
     };
 
     listWrap.onchange = e => {
+      const expSubCb = e.target.closest("[data-exp-sub-check]");
+      if (expSubCb) {
+        pendingShiftCheck = false;
+        const subPath = expSubCb.dataset.expSubCheck;
+        const nextChecked = expSubCb.checked;
+        const subEff = resolveEffectiveFolderFilter(state, subPath).effective;
+        for (const it of getExplorerSubtreeItems(state, subPath)) {
+          if (!it.disabled && !it.isEmpty && itemMatchesEffectiveFilter(it, subEff)) {
+            it.checked = nextChecked;
+          }
+        }
+        renderFolderModalDynamic(state);
+        return;
+      }
+
       const subCb = e.target.closest("[data-sub-check]");
       if (subCb) {
         pendingShiftCheck = false;
         const subKey = subCb.dataset.subCheck;
         const checked = subCb.checked;
-        const scoped = filterFolderItemsByQuery(getScopedFolderItems(state), state.searchQuery);
+        const resolved = resolveEffectiveFolderFilter(state, getActiveScopePath(state));
+        const scoped = getScopedFolderItems(state).filter(it => itemMatchesEffectiveFilter(it, resolved.effective));
         for (const it of scoped) {
-          if ((it.subfolderPath || FOLDER_LOOSE_KEY) === subKey) {
+          if ((it.subfolderPath || FOLDER_LOOSE_KEY) === subKey && !it.disabled && (!checked || !it.isEmpty)) {
             it.checked = checked;
           }
         }
@@ -808,18 +1609,47 @@ function bindFolderModalEvents(state) {
     };
   }
 
+  const finishAddItems = async (chosen, thenMerge = false) => {
+    closeFolderFilePreview();
+    revokeUnselectedModalUrls(state.items, new Set(chosen));
+    activeFolderModalState = null;
+    closeStudioModal();
+    const queuePayload = chosen.map(it => it.detected?.metaOnly ? { ...it, detected: null } : it);
+    await addFiles(queuePayload, state.insertAt);
+    if (thenMerge) {
+      await mergeIntoWorkspace();
+    } else {
+      const unit = chosen.length === 1 ? t("toasts.fileUnitOne") : t("toasts.fileUnitOther");
+      toast(t("toasts.addedFilesToQueue", { count: chosen.length, unit }));
+    }
+  };
+
   const addBtn = $("#fi-add-btn");
   if (addBtn) {
     addBtn.onclick = async () => {
       const chosen = getSortedCheckedFolderItems(state);
       if (!chosen.length) return;
-      closeFolderFilePreview();
-      revokeUnselectedModalUrls(state.items, new Set(chosen));
-      activeFolderModalState = null;
-      closeStudioModal();
-      await addFiles(chosen, state.insertAt);
-      const unit = chosen.length === 1 ? t("toasts.fileUnitOne") : t("toasts.fileUnitOther");
-      toast(t("toasts.addedFilesToQueue", { count: chosen.length, unit }));
+      await finishAddItems(chosen, false);
+    };
+  }
+
+  const addAllBtn = $("#fi-add-all-btn");
+  if (addAllBtn) {
+    addAllBtn.onclick = async () => {
+      const scopePath = getActiveScopePath(state);
+      const eff = resolveEffectiveFolderFilter(state, scopePath).effective;
+      const pool = state.viewMode === "explorer"
+        ? getExplorerSubtreeItems(state, state.currentExplorerPath)
+        : getScopedFolderItems(state);
+      const validMatching = sortFolderItems(
+        pool.filter(it => itemMatchesEffectiveFilter(it, eff) && !it.disabled && (!it.isEmpty || it.checked)),
+        state.sortBy
+      );
+      if (!validMatching.length) {
+        toast(t("folderImport.noAddAllFiles"), "err");
+        return;
+      }
+      await finishAddItems(validMatching, false);
     };
   }
 
@@ -828,8 +1658,8 @@ function bindFolderModalEvents(state) {
     mergeBtn.onclick = async () => {
       const chosen = getSortedCheckedFolderItems(state);
       if (!chosen.length) return;
-      closeFolderFilePreview();
       if (state.mode === "workspace") {
+        closeFolderFilePreview();
         revokeUnselectedModalUrls(state.items);
         const targetIndex = state.insertAt ?? workspace.pages.length;
         activeFolderModalState = null;
@@ -837,12 +1667,7 @@ function bindFolderModalEvents(state) {
         await importFilesIntoWorkspace(chosen.map(it => it.file), targetIndex);
         return;
       }
-
-      revokeUnselectedModalUrls(state.items, new Set(chosen));
-      activeFolderModalState = null;
-      closeStudioModal();
-      await addFiles(chosen, state.insertAt);
-      await mergeIntoWorkspace();
+      await finishAddItems(chosen, true);
     };
   }
 }
@@ -871,11 +1696,11 @@ function revokePreviewResources(pvState = activeFolderPreviewState) {
 
 function getPreviewNavigationUids(state = activeFolderModalState) {
   if (!state) return [];
-  if (Array.isArray(state.lastDisplayedUids) && state.lastDisplayedUids.length) {
-    return state.lastDisplayedUids;
-  }
-  const scoped = getScopedFolderItems(state);
-  return sortFolderItems(filterFolderItemsByQuery(scoped, state.searchQuery), state.sortBy).map(it => it.uid);
+  const candidates = (Array.isArray(state.lastDisplayedUids) && state.lastDisplayedUids.length)
+    ? state.lastDisplayedUids
+    : state.items.map(it => it.uid);
+  const byUid = new Map(state.items.map(it => [it.uid, it]));
+  return candidates.filter(uid => canPreviewFolderItem(byUid.get(uid)));
 }
 
 function syncPreviewSelectionFooter() {
@@ -988,7 +1813,7 @@ async function openFolderFilePreview(uidVal) {
   if (!activeFolderModalState) return;
   const state = activeFolderModalState;
   const item = state.items.find(it => it.uid === uidVal);
-  if (!item) return;
+  if (!item || !canPreviewFolderItem(item)) return;
 
   bindPreviewControlsOnce();
 
@@ -1025,6 +1850,12 @@ async function openFolderFilePreview(uidVal) {
 
   updatePreviewHeaderAndFooter(state, item);
   renderFolderModalDynamic(state);
+  if (item.detected?.metaOnly) {
+    await ensureFolderItemDetected(item);
+    if (!isFolderPreviewOpen() || activeFolderPreviewState?.uid !== uidVal) return;
+    updatePreviewHeaderAndFooter(state, item);
+    renderFolderModalDynamic(state);
+  }
   await renderActivePreviewBody(item, activeFolderPreviewState);
 }
 
@@ -1038,16 +1869,15 @@ function updatePreviewHeaderAndFooter(state, item) {
 
   const fnEl = $("#fi-pv-filename");
   if (fnEl) {
-    fnEl.textContent = item.name;
+    fnEl.innerHTML = `<bdi>${esc(item.name)}</bdi>`;
     fnEl.title = item.relativePath || item.name;
   }
 
   const metaEl = $("#fi-pv-meta");
   if (metaEl) {
     const modStr = item.lastModified ? new Date(item.lastModified).toLocaleDateString() : "";
-    const parts = [item.relativePath || item.name, fmtSize(item.size)];
-    if (modStr) parts.push(modStr);
-    metaEl.textContent = parts.join(" · ");
+    const rel = item.relativePath || item.name;
+    metaEl.innerHTML = `${renderSafePath(rel, "/")} <span>· ${esc(fmtSize(item.size))}${modStr ? ` · ${esc(modStr)}` : ""}</span>`;
   }
 
   const navUids = getPreviewNavigationUids(state);
@@ -1098,6 +1928,22 @@ async function renderActivePreviewBody(item, pvState) {
   body.onclick = null;
   const token = ++pvState.renderToken;
   const info = determinePreviewRendererKind(item);
+
+  const buildEmptyBannerHtml = (msg) =>
+    `<div class="fi-pv-empty-advice" id="fi-pv-empty-advice">${iconSvg("alert-triangle", 15)}<span>${esc(msg)}</span></div>`;
+
+  if (item.isEmpty || (item.size || 0) === 0) {
+    if (info.kind === "text") {
+      body.innerHTML = `<div class="fi-pv-text-wrap">${buildEmptyBannerHtml(t("folderImport.emptyFileAdvice"))}<pre class="fi-pv-pre" id="fi-pv-pre" dir="auto">${esc(t("folderImport.emptyFile"))}</pre></div>`;
+      return;
+    }
+    body.innerHTML = `
+      <div class="fi-pv-text-wrap">
+        ${buildEmptyBannerHtml(t("folderImport.emptyFileAdvice"))}
+        <div class="fi-pv-empty" style="margin-top:24px">${esc(t("folderImport.emptyFile"))}</div>
+      </div>`;
+    return;
+  }
 
   if (info.kind === "image") {
     renderImagePreviewBody(body, item, pvState);
@@ -1285,11 +2131,16 @@ async function renderTextPreviewBody(body, item, pvState, token) {
     if (token !== pvState.renderToken || !isFolderPreviewOpen()) return;
 
     const text = decodePreviewBytes(new Uint8Array(bufData));
+    const isWhitespaceOnly = text.trim().length === 0;
+    const adviceBanner = isWhitespaceOnly
+      ? `<div class="fi-pv-empty-advice" id="fi-pv-empty-advice">${iconSvg("alert-triangle", 15)}<span>${esc(item.isEmpty ? t("folderImport.emptyFileAdvice") : t("folderImport.whitespaceFileAdvice"))}</span></div>`
+      : "";
     const banner = truncated
       ? `<div class="fi-pv-note-bar">${esc(t("folderImport.truncatedText", { size: fmtSize(item.size) }))}</div>`
       : "";
     body.innerHTML = `
       <div class="fi-pv-text-wrap">
+        ${adviceBanner}
         ${banner}
         <pre class="fi-pv-pre" id="fi-pv-pre" dir="auto">${esc(text || t("folderImport.emptyFile"))}</pre>
       </div>`;

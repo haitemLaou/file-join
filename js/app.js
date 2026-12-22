@@ -84,7 +84,7 @@ $("#queue-group-popover").addEventListener("click", e => {
     closeQueueGroupPopover();
   } else if (d.qgrpFmt) {
     applyQueueGroupSelection("fmt", d.qgrpFmt);
-    closeQueueGroupPopover();
+    renderQueueGroupPopover();
   } else if (d.qgrpFolder !== undefined) {
     applyQueueGroupSelection("folder", d.qgrpFolder);
     renderQueueGroupPopover();
@@ -206,6 +206,14 @@ $("#ws-fn").oninput = e => {
 
 $("#ws-download").onclick = exportWorkspaceDocument;
 $("#ws-print").onclick = printWorkspaceDocument;
+if ($("#ws-target-pill")) {
+  $("#ws-target-pill").onclick = e => {
+    e.stopPropagation();
+    if (typeof openWorkspaceTargetsPopover === "function") {
+      openWorkspaceTargetsPopover($("#ws-target-pill"));
+    }
+  };
+}
 
 $("#studio-mode-tabs").addEventListener("click", e => {
   const tabBtn = e.target.closest("[data-studio-tab]");
@@ -476,6 +484,10 @@ document.addEventListener("click", e => {
   if (qgp && !qgp.classList.contains("hide") && !qgp.contains(e.target) && !e.target.closest("#queue-group-btn")) {
     closeQueueGroupPopover();
   }
+  const wtp = $("#ws-targets-popover");
+  if (wtp && !wtp.classList.contains("hide") && !wtp.contains(e.target) && !e.target.closest("#ws-target-pill")) {
+    if (typeof closeWorkspaceTargetsPopover === "function") closeWorkspaceTargetsPopover();
+  }
 });
 
 document.addEventListener("fullscreenchange", () => {
@@ -572,6 +584,7 @@ document.addEventListener("keydown", e => {
     $("#color-popover")?.classList.add("hide");
     $("#pages-overflow-popover")?.classList.add("hide");
     $("#studio-search-dropdown")?.classList.add("hide");
+    if (typeof closeWorkspaceTargetsPopover === "function") closeWorkspaceTargetsPopover();
     if (workspace.activeTool === "crop") {
       cancelActiveCrop();
       return;
@@ -640,6 +653,7 @@ document.addEventListener("keydown", e => {
 window.addEventListener("filejoin:langchange", async () => {
   refresh();
 
+  if (typeof renderStagingTargetsCard === "function") renderStagingTargetsCard();
   if (typeof refreshOpenFolderModalLanguage === "function") {
     refreshOpenFolderModalLanguage();
   }
@@ -651,6 +665,8 @@ window.addEventListener("filejoin:langchange", async () => {
       renderLeftPanel();
     }
     await renderWorkspace();
+    if (typeof renderWorkspaceTargetsPopoverIfOpen === "function") renderWorkspaceTargetsPopoverIfOpen();
+    if (typeof evaluateWorkspaceTargetsNow === "function") evaluateWorkspaceTargetsNow();
     if (stageScroll) stageScroll.scrollTop = prevScroll;
 
     const searchInp = $("#studio-search-inp");

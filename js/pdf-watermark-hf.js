@@ -523,9 +523,39 @@ function openProtectModal() {
 }
 
 /* =========================================================
-   Client-Side Compress PDF Modal
+   Client-Side Compress PDF Helpers & Modal
    ========================================================= */
-async function openCompressModal() {
+async function buildCompressedPdfBytesFromPreset(dpi, quality, onProgress = () => {}) {
+  const scale = (Number(dpi) || 110) / 72;
+  const q = clamp(Number(quality) || 0.72, 0.2, 0.98);
+  const { PDFDocument } = PDFLib;
+  const doc = await PDFDocument.create();
+  for (let i = 0; i < workspace.pages.length; i++) {
+    onProgress(i / Math.max(1, workspace.pages.length), t("workspace.busyCompressingPage", { cur: i + 1, total: workspace.pages.length }));
+    await tick();
+    const pg = workspace.pages[i];
+    const eff = getEffectivePageSize(pg);
+    const canvas = await renderCompositePageCanvas(pg, i, workspace.pages.length, scale);
+    const jpgBuf = await new Promise(r => canvas.toBlob(b => b.arrayBuffer().then(r), "image/jpeg", q));
+    const emb = await doc.embedJpg(new Uint8Array(jpgBuf));
+    const outPage = doc.addPage([eff.widthPt, eff.heightPt]);
+    outPage.drawImage(emb, { x: 0, y: 0, width: eff.widthPt, height: eff.heightPt });
+  }
+  return new Uint8Array(await doc.save());
+}
+
+async function applyCompressedPdfBytesToWorkspace(bytes) {
+  const fakeFile = new File([bytes], workspace.filename || "compressed.pdf", { type: "application/pdf" });
+  const newPages = await ingestFilesAsPdfSources([{ id: ++uid, file: fakeFile, name: fakeFile.name, size: fakeFile.size, kind: "pdf" }]);
+  pushHistory();
+  workspace.pages = newPages;
+  workspace.documentSettings.headerFooter = null;
+  workspace.documentSettings.watermark = null;
+  workspace.activePageId = newPages[0]?.id || null;
+  updateHistoryButtons();
+}
+
+async function openCompressModal(options = {}) {
   if (!workspace.pages.length) {
     toast(t("toasts.noPagesCompress"), "err");
     return;
@@ -537,15 +567,20 @@ async function openCompressModal() {
     high: { label: t("edit.cmpHighLabel"), dpi: 80, quality: 0.50, desc: t("edit.cmpHighDesc") }
   };
 
+  let initialPreset = options.defaultPreset && presets[options.defaultPreset] ? options.defaultPreset : "medium";
+  if (options.targetBytes && workspace.pages.length) {
+    initialPreset = "high";
+  }
+
   openStudioModal(
     t("edit.cmpModalTitle"),
     `
       <div class="sub">${esc(t("edit.cmpDesc"))}</div>
       <div class="lp-list" id="cmp-presets">
         ${Object.entries(presets).map(([k, p]) => `
-          <label class="convert-card ${k === "medium" ? "selected" : ""}" data-preset="${k}">
+          <label class="convert-card ${k === initialPreset ? "selected" : ""}" data-preset="${k}">
             <div class="convert-card-head">
-              <input type="radio" name="cmp-lvl" value="${k}" ${k === "medium" ? "checked" : ""}>
+              <input type="radio" name="cmp-lvl" value="${k}" ${k === initialPreset ? "checked" : ""}>
               <div>
                 <div class="pop-item-title">${esc(p.label)}</div>
                 <div class="pop-item-sub">${esc(p.desc)}</div>
@@ -573,7 +608,7 @@ async function openCompressModal() {
     `
   );
 
-  let selectedLevel = "medium";
+  let selectedLevel = initialPreset;
   let beforeBytes = 0;
 
   const estimateSizes = async () => {
@@ -611,23 +646,9 @@ async function openCompressModal() {
 
   estimateSizes();
 
-  const buildCompressedPdfBytes = async () => {
+  const buildCompressedPdfBytes = () => {
     const p = presets[selectedLevel];
-    const scale = p.dpi / 72;
-    const { PDFDocument } = PDFLib;
-    const doc = await PDFDocument.create();
-    for (let i = 0; i < workspace.pages.length; i++) {
-      updateBusy(i / workspace.pages.length, t("workspace.busyCompressingPage", { cur: i + 1, total: workspace.pages.length }));
-      await tick();
-      const pg = workspace.pages[i];
-      const eff = getEffectivePageSize(pg);
-      const canvas = await renderCompositePageCanvas(pg, i, workspace.pages.length, scale);
-      const jpgBuf = await new Promise(r => canvas.toBlob(b => b.arrayBuffer().then(r), "image/jpeg", p.quality));
-      const emb = await doc.embedJpg(new Uint8Array(jpgBuf));
-      const outPage = doc.addPage([eff.widthPt, eff.heightPt]);
-      outPage.drawImage(emb, { x: 0, y: 0, width: eff.widthPt, height: eff.heightPt });
-    }
-    return new Uint8Array(await doc.save());
+    return buildCompressedPdfBytesFromPreset(p.dpi, p.quality, (pct, msg) => updateBusy(pct, msg));
   };
 
   $("#cmp-cancel").onclick = closeStudioModal;
@@ -652,14 +673,7 @@ async function openCompressModal() {
     showBusy(t("workspace.busyApplyingCompTitle"), t("workspace.busyUpdatingPagesSub"), 0);
     try {
       const bytes = await buildCompressedPdfBytes();
-      const fakeFile = new File([bytes], workspace.filename || "compressed.pdf", { type: "application/pdf" });
-      const newPages = await ingestFilesAsPdfSources([{ id: ++uid, file: fakeFile, name: fakeFile.name, size: fakeFile.size, kind: "pdf" }]);
-      pushHistory();
-      workspace.pages = newPages;
-      workspace.documentSettings.headerFooter = null;
-      workspace.documentSettings.watermark = null;
-      workspace.activePageId = newPages[0]?.id || null;
-      updateHistoryButtons();
+      await applyCompressedPdfBytesToWorkspace(bytes);
       hideBusy();
       await renderWorkspace();
       toast(t("toasts.compressedWs", { size: fmtSize(bytes.length) }));

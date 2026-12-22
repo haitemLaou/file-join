@@ -8,11 +8,13 @@
     (function () {
       try {
         var s = localStorage.getItem("filejoin_lang");
-        var n = (navigator.language || "").toLowerCase();
-        var l = (s === "en" || s === "fr" || s === "ar") ? s : (n.indexOf("fr") === 0 ? "fr" : n.indexOf("ar") === 0 ? "ar" : "en");
+        var l = (s === "en" || s === "fr" || s === "ar") ? s : "en";
         document.documentElement.lang = l;
         document.documentElement.dir = l === "ar" ? "rtl" : "ltr";
-      } catch (e) {}
+      } catch (e) {
+        document.documentElement.lang = "en";
+        document.documentElement.dir = "ltr";
+      }
     })();
   </script>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap">
@@ -102,6 +104,11 @@
           <span class="ico-slot" data-icon="printer"></span>
         </button>
 
+        <button type="button" class="ws-target-pill ws-pdf-only" id="ws-target-pill" aria-haspopup="dialog" aria-expanded="false">
+          <span class="ico-slot" data-icon="target" data-size="14"></span>
+          <span id="ws-target-pill-text" data-i18n="targets.statusIdle">Targets</span>
+        </button>
+
         <div class="lang-switcher" id="lang-switcher-workspace"></div>
 
         <button type="button" class="btn-primary" id="ws-download">
@@ -172,6 +179,7 @@
               </button>
             </div>
           </div>
+          <div id="queue-filter-bar" class="queue-filter-bar hide"></div>
           <div id="list" class="file-list"></div>
         </div>
 
@@ -197,6 +205,8 @@
 
             <div id="opts"></div>
             <div class="note hide" id="fnote"></div>
+            <div id="staging-targets-slot"></div>
+            <div id="staging-target-alert" class="hide"></div>
 
             <button type="button" class="btn-primary btn-merge" id="merge-btn">
               <span class="ico-slot" data-icon="layers"></span>
@@ -259,6 +269,9 @@
 
         <!-- Contextual Canvas Sub-Bar (shown when an active editing/drawing/crop tool is engaged) -->
         <div class="canvas-tool-subbar hide ws-pdf-only" id="canvas-tool-subbar"></div>
+
+        <!-- Output Target Constraints Alert Banner -->
+        <div class="ws-constraint-alert hide ws-pdf-only" id="ws-constraint-alert"></div>
 
         <!-- Scrollable Stage Viewport -->
         <div class="studio-stage-scroll" id="studio-stage-scroll">
@@ -388,6 +401,9 @@
   <!-- Queue Group Selection Popover -->
   <div class="popover queue-group-popover hide" id="queue-group-popover" role="menu"></div>
 
+  <!-- Output Targets Settings Popover -->
+  <div class="popover targets-popover hide" id="ws-targets-popover" role="dialog" aria-label="Output targets"></div>
+
   <!-- Bottom-Right View & Zoom Settings Popover -->
   <div class="popover view-popover hide" id="view-settings-popover" role="dialog" aria-label="View and zoom settings" data-i18n-aria="viewSettings.dialogAria"></div>
 
@@ -500,6 +516,7 @@
   <script src="js/pdf-view-controls.js"></script>
   <script src="js/pdf-editor-overlay.js"></script>
   <script src="js/workspace-ui.js"></script>
+  <script src="js/target-advisor.js"></script>
   <script src="js/output-generator.js"></script>
   <script src="js/folder-importer.js"></script>
   <script src="js/clipboard-paste.js"></script>

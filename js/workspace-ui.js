@@ -38,6 +38,9 @@ function enterWorkspace(format, filename) {
 
   updateHistoryButtons();
   renderWorkspace();
+  if (isPdf && typeof scheduleWorkspaceTargetEvaluation === "function") {
+    scheduleWorkspaceTargetEvaluation(true);
+  }
 }
 
 function exitWorkspaceToStaging() {
@@ -45,6 +48,8 @@ function exitWorkspaceToStaging() {
   closeOpenCommentPopover();
   closeInsertPopover();
   closeStudioModal();
+  if (typeof closeWorkspaceTargetsPopover === "function") closeWorkspaceTargetsPopover();
+  $("#ws-constraint-alert")?.classList.add("hide");
   if (typeof closePasteChoiceModal === "function") closePasteChoiceModal();
   if (workspace.viewSettings.readMode) toggleReadMode(false);
   resetWorkspaceState();
@@ -703,6 +708,9 @@ async function renderWorkspace() {
       await renderPdfDocumentView();
     }
     renderRightDrawer();
+    if (typeof scheduleWorkspaceTargetEvaluation === "function") {
+      scheduleWorkspaceTargetEvaluation(false);
+    }
   } else {
     $("#nonpdf-view").classList.remove("hide");
     $("#ws-download").disabled = false;
@@ -845,6 +853,9 @@ function createGridPageCard(pg, index) {
   const edited = pageHasEdits(pg);
   const canDeletePage = workspace.pages.length > 1;
   const delTitle = canDeletePage ? t("workspace.deletePageNTitle", { page: index + 1 }) : t("confirm.lastPageTooltip");
+  const estWeight = typeof _heavyPageWeights !== "undefined" ? (_heavyPageWeights.get(pg.id) || 0) : 0;
+  const isHeavyPage = estWeight > 300 * 1024;
+  if (isHeavyPage) card.classList.add("page-card-heavy");
   card.innerHTML = `
     <div class="page-card-actions">
       <button type="button" class="card-act-btn card-act-open" title="${esc(t("workspace.openEditPageTitle"))}" aria-label="${esc(t("workspace.openPageAria"))}">
@@ -860,6 +871,7 @@ function createGridPageCard(pg, index) {
       </div>
     </div>
     <div class="page-thumb-box">
+      ${isHeavyPage ? `<span class="page-heavy-badge">~${esc(formatFileSize(estWeight))}</span>` : ""}
       <div class="page-thumb-sheet" style="aspect-ratio:${(eff.widthPt / Math.max(1, eff.heightPt)).toFixed(3)}">
         <canvas class="page-thumb-canvas" data-thumb-id="${pg.id}"></canvas>
       </div>

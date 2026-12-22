@@ -184,6 +184,7 @@ function resetWorkspaceState() {
   workspace._lastCoalesceTime = 0;
   workspace.pendingInsertAt = null;
   if (typeof resetPendingTextBoxState === "function") resetPendingTextBoxState();
+  if (typeof resetWorkspaceTargetCache === "function") resetWorkspaceTargetCache();
 }
 
 function captureSnapshot() {
@@ -282,6 +283,9 @@ function updateHistoryButtons() {
   const r = $("#ws-redo");
   if (u) u.disabled = workspace.history.length === 0;
   if (r) r.disabled = workspace.future.length === 0;
+  if (workspace.active && typeof scheduleWorkspaceTargetEvaluation === "function") {
+    scheduleWorkspaceTargetEvaluation(false);
+  }
 }
 
 /* =========================================================

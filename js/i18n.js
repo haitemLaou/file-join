@@ -27,11 +27,6 @@ function detectInitialLanguage() {
     const saved = localStorage.getItem(I18N_STORAGE_KEY);
     if (saved && SUPPORTED_LANGS.includes(saved)) return saved;
   } catch {}
-  try {
-    const navLang = String(navigator.language || (Array.isArray(navigator.languages) && navigator.languages[0]) || "").toLowerCase();
-    if (navLang.startsWith("fr")) return "fr";
-    if (navLang.startsWith("ar")) return "ar";
-  } catch {}
   return "en";
 }
 
